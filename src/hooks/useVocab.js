@@ -1,5 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { normalizeWordTags } from '../utils/tags';
+import { v4 as uuid } from 'uuid';
+import { getInitialSRSData } from '../utils/srs';
+import { completeSuggestion } from '../utils/suggestionDetails';
 import {
   STORAGE_KEYS,
   safeGetItem,
@@ -343,6 +346,29 @@ export const useVocab = () => {
     setWords((prev) => [normalizeWordTags(newWord), ...prev]);
   }, []);
 
+  const addSuggestion = useCallback((suggestion, preview) => {
+    const word = {
+      ...suggestion,
+      id: uuid(),
+      collocations: [],
+      dateAdded: Date.now(),
+      ...getInitialSRSData(),
+    };
+    addWord(word);
+    completeSuggestion(preview).then(details => {
+      setWords(current => current.map(card => {
+        if (card.id !== word.id || card.word !== word.word) return card;
+        // Preserve edits and review progress made while requests were running.
+        const updated = { ...card };
+        if (!card.collocations?.length && details.collocations?.length) updated.collocations = details.collocations;
+        for (const key of ['meaning', 'viMeaning', 'phonetic', 'example', 'wordType']) {
+          if (card[key] === word[key] && details[key]?.length) updated[key] = details[key];
+        }
+        return updated;
+      }));
+    }).catch(error => console.warn('Suggestion enrichment failed', error));
+  }, [addWord]);
+
   const addWords = useCallback((newWords) => {
     if (Array.isArray(newWords) && newWords.length > 0) {
       setWords((prev) => [...newWords.map((w) => normalizeWordTags(w)), ...prev]);
@@ -365,6 +391,7 @@ export const useVocab = () => {
 
   const clearAllWords = useCallback(() => {
     setWords([]);
+    safeRemoveItem(STORAGE_KEYS.SUGGESTIONS_HISTORY);
   }, []);
 
   const updateSettings = useCallback((newSettings) => {
@@ -573,6 +600,7 @@ export const useVocab = () => {
     folders,
     isLoading,
     addWord,
+    addSuggestion,
     addWords,
     updateWord,
     batchUpdateWords,

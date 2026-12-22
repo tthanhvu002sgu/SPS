@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Edit2, Trash2, Save, X, Search as SearchIcon, ChevronLeft, ChevronRight, Folder, Settings2, Filter, Tag, Download, Sparkles, Layers, Plus } from 'lucide-react';
+import { Edit2, Trash2, Save, X, Search as SearchIcon, ChevronLeft, ChevronRight, Folder, Settings2, Filter, Tag, Download, Sparkles, Layers, Plus, Compass, Network } from 'lucide-react';
 import AddWord from './AddWord';
 import FolderManagerModal from './FolderManagerModal';
 import DataModal from './DataModal';
@@ -8,6 +8,7 @@ import { isWordType, isStatusTag } from '../utils/tags';
 import { formatLineBreaks } from '../utils/formatText';
 
 const WordList = ({
+  onSuggest,
   words,
   settings,
   topics,
@@ -291,6 +292,12 @@ const WordList = ({
             />
             <span>{isAddOpen ? 'Đóng thêm từ' : 'Thêm từ'}</span>
           </button>
+          {words.length > 0 && (
+            <button className="btn btn-outline" onClick={() => onSuggest('')}
+              style={{ padding: '0.35rem 0.6rem', fontSize: '0.8rem', borderRadius: 8 }}>
+              <Compass size={15} /> Gợi ý hôm nay
+            </button>
+          )}
         </div>
 
         {/* Right: Search Box + Action Tools */}
@@ -783,8 +790,17 @@ const WordList = ({
                     )}
                   </div>
 
-                  {/* Right actions: Edit & Delete */}
+                  {/* Word actions */}
                   <div style={{ display: 'flex', gap: '0.3rem', flexShrink: 0, marginTop: '2px' }}>
+                    <button
+                      onClick={() => onSuggest(word.word)}
+                      className="btn btn-outline"
+                      style={{ padding: '0.3rem 0.35rem', borderRadius: '6px', color: 'var(--pastel-blue-text)' }}
+                      title="Gợi ý 5 từ liên quan"
+                      aria-label={`Gợi ý 5 từ liên quan đến ${word.word}`}
+                    >
+                      <Network size={14} />
+                    </button>
                     <button
                       onClick={() => startEdit(word)}
                       className="btn btn-outline"

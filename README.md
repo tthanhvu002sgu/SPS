@@ -17,6 +17,10 @@ npm run deploy   # gh-pages (base: /SPS/)
 
 ## 1. Tổng quan tính năng
 
+- **Gợi ý từ liên quan**. Trong Thư viện, bấm biểu tượng kết nối trên thẻ để xem tối đa 5 từ. Popup **Gợi ý hôm nay** tự mở mỗi ngày theo giờ thiết bị khi thư viện có từ. Mỗi lần tải thêm lấy tối đa 10 từ. Có thể mở lại từ thanh công cụ của Thư viện.
+- **Nguồn gợi ý**. Ứng dụng gửi từng từ tra cứu đến [Datamuse API](https://www.datamuse.com/api/) để lấy quan hệ đồng nghĩa, trái nghĩa, loại cụ thể từ WordNet và từ cùng ngữ cảnh. Nếu thiếu kết quả cho một cụm, ứng dụng thử từng thành phần và ghi rõ từ nguồn. Gợi ý cần Internet, không gọi Gemini. Ứng dụng loại từ đã lưu và ưu tiên từ chưa gợi ý gần đây.
+- **Chi tiết gợi ý**. Cả hai popup tải nền tối đa 3 từ cùng lúc, dùng Free Dictionary và Datamuse cho IPA, Free Dictionary và Tatoeba cho ví dụ, Google Translate cho nghĩa và bản dịch câu. Bấm **Thêm** để lưu ngay thẻ SRS kèm chủ đề của từ gốc. Ứng dụng tiếp tục điền dữ liệu thiếu và tìm tối đa 3 collocations qua Datamuse ngay cả khi đóng popup. Số lượng thực tế tùy dữ liệu nguồn.
+
 - **Học SRS**: hàng đợi từ đến hạn (ưu tiên quá hạn & xáo trộn ngẫu nhiên từ cùng hạn ôn), giới hạn daily, 2 mức chấm (Quên / Dễ).
 - **Collocations & Ví dụ**: Tự động lấy **3 Collocations tiếng Anh chuẩn ngữ liệu** (Datamuse API / COCA corpus) và **câu ví dụ ngữ cảnh sinh động** (Tatoeba Bilingual Corpus & Dictionary API), hiển thị trên thẻ Flashcard và danh sách từ vựng.
 - **Điền dữ liệu tự động (Batch Enrichment)**: Quét và làm giàu hàng loạt từ vựng thiếu thông tin (nghĩa TV, collocations, ví dụ, phiên âm) với thanh tiến trình trực quan, xử lý song song không làm nghẽn giao diện.

@@ -1,11 +1,16 @@
-import React, { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { format } from 'date-fns';
+import { STORAGE_KEYS, safeGetItem, safeSetItem } from './utils/storage';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useVocab } from './hooks/useVocab';
 import StudySession from './components/StudySession';
+import Suggestions from './components/Suggestions';
 import { Sparkles, BrainCircuit, Settings as SettingsIcon, Library, Loader2 } from 'lucide-react';
 
 const WordList = lazy(() => import('./components/WordList'));
 const Settings = lazy(() => import('./components/Settings'));
+
+const localDay = () => format(new Date(), 'yyyy-MM-dd');
 
 const TabFallback = () => (
   <div className="tab-fallback">
@@ -37,6 +42,7 @@ function App() {
     isLoading,
     addWord,
     addWords,
+    addSuggestion,
     updateWord,
     batchUpdateWords,
     updateSettings,
@@ -59,6 +65,30 @@ function App() {
   const navigate = useNavigate();
   const currentPath = location.pathname;
   const activeTab = currentPath.substring(1) || 'study';
+  const [day, setDay] = useState(localDay);
+  const [seenDay, setSeenDay] = useState(() => safeGetItem(STORAGE_KEYS.SUGGESTIONS_DAY));
+  const [suggestion, setSuggestion] = useState(null);
+  const showSuggestions = words.length > 0 && (suggestion !== null || seenDay !== day);
+
+  useEffect(() => {
+    const checkDay = () => {
+      if (!document.hidden) setDay(localDay());
+    };
+    const timer = setInterval(checkDay, 60000);
+    document.addEventListener('visibilitychange', checkDay);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkDay);
+    };
+  }, []);
+
+  const closeSuggestions = () => {
+    if (!suggestion) {
+      safeSetItem(STORAGE_KEYS.SUGGESTIONS_DAY, day);
+      setSeenDay(day);
+    }
+    setSuggestion(null);
+  };
 
   const navItems = [
     { id: 'study', path: '/study', label: 'Học', icon: <BrainCircuit size={20} /> },
@@ -113,7 +143,7 @@ function App() {
                   undoRecordReview={undoRecordReview}
                   streak={streak}
                   reviewHistory={reviewHistory}
-                  isActive={true}
+                  isActive={!showSuggestions}
                 />
               </div>
             }
@@ -124,6 +154,7 @@ function App() {
               <div className="tab-panel tab-panel-active">
                 <Suspense fallback={<TabFallback />}>
                   <WordList
+                    onSuggest={setSuggestion}
                     words={words}
                     settings={settings}
                     topics={topics}
@@ -164,6 +195,17 @@ function App() {
           />
         </Routes>
       </main>
+
+      {showSuggestions && (
+        <Suggestions
+          key={suggestion || day}
+          day={day}
+          seed={suggestion}
+          words={words}
+          onAdd={addSuggestion}
+          onClose={closeSuggestions}
+        />
+      )}
 
       <nav className="app-nav-mobile" aria-label="Điều hướng di động">
         {navItems.map((item) => (

@@ -1,5 +1,7 @@
 export const STORAGE_KEYS = {
   WORDS: 'spacedrep_vocab_data',
+  SUGGESTIONS_DAY: 'spacedrep_suggestions_day',
+  SUGGESTIONS_HISTORY: 'spacedrep_suggestions_history',
   SETTINGS: 'spacedrep_settings',
   HISTORY: 'spacedrep_review_history',
   TOPICS: 'spacedrep_topics',

@@ -113,7 +113,7 @@ export const translateToVi = async (text) => {
 /**
  * Fetch 1 authentic example sentence from Tatoeba Open Bilingual Corpus or Free Dictionary API
  */
-export const fetchExampleSentence = async (word, existingExample = '') => {
+export const fetchExampleSentence = async (word, existingExample = '', dictionaryChecked = false) => {
   if (!word || typeof word !== 'string') return '';
   const cleanWord = word.trim();
   if (!cleanWord) return '';
@@ -126,19 +126,13 @@ export const fetchExampleSentence = async (word, existingExample = '') => {
     }
 
     // 2. Try Tatoeba English search + auto-translate
-    const tatoebaEnUrl = `https://tatoeba.org/en/api_v0/search?from=eng&query=${encodeURIComponent(cleanWord)}`;
-    const tatoebaEnRes = await axios.get(tatoebaEnUrl, { timeout: API_TIMEOUT_MS }).catch(() => null);
-    if (tatoebaEnRes && tatoebaEnRes.data && tatoebaEnRes.data.results && tatoebaEnRes.data.results.length > 0) {
-      const suitable = tatoebaEnRes.data.results.find(
-        r => r.text && r.text.length >= 20 && r.text.length <= 140 && r.text.toLowerCase().includes(cleanWord.toLowerCase())
-      ) || tatoebaEnRes.data.results[0];
-
-      if (suitable && suitable.text) {
-        const enText = suitable.text.trim();
-        const viTrans = await translateToVi(enText);
-        return viTrans ? `${enText} (${viTrans})` : enText;
-      }
-    }
+    const query = cleanWord.includes(' ') ? `"${cleanWord}"` : `=${cleanWord}`;
+    const params = new URLSearchParams({ lang: 'eng', q: query, sort: 'relevance', limit: 8 });
+    const response = await axios.get('https://api.tatoeba.org/v1/sentences?' + params, { timeout: 10000 }).catch(() => null);
+    const matches = response?.data?.data?.filter(r => !r.is_unapproved && r.text?.toLowerCase().includes(cleanWord.toLowerCase())) || [];
+    const suitable = matches.find(r => r.text.length >= 20 && r.text.length <= 140) || matches[0];
+    if (suitable) return fetchExampleSentence(cleanWord, suitable.text);
+    if (dictionaryChecked) return '';
 
     // 3. Fallback: Try Free Dictionary API
     const dictRes = await axios.get(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanWord)}`, { timeout: API_TIMEOUT_MS }).catch(() => null);
@@ -247,7 +241,7 @@ export const enrichSingleWord = async (wordObj, options = {}) => {
     result.collocations = cols;
   }
   if (dictData) {
-    if (needPhonetic && dictData.phonetic) {
+    if ((needPhonetic || options.preferDictionaryIPA) && dictData.phonetic) {
       result.phonetic = dictData.phonetic;
     }
     if (needMeaning && dictData.meaning) {
@@ -258,15 +252,10 @@ export const enrichSingleWord = async (wordObj, options = {}) => {
     result.viMeaning = viM;
   }
 
-  // 4. Handle example: if Free Dictionary gave us an example sentence, translate & use it immediately (bypassing slow Tatoeba)
+  options.onDetails?.({ ...result });
   if (needExample) {
-    if (dictData && dictData.example) {
-      const viEx = await translateToVi(dictData.example);
-      result.example = viEx ? `${dictData.example} (${viEx})` : dictData.example;
-    } else {
-      const ex = await fetchExampleSentence(currentWord);
-      if (ex) result.example = ex;
-    }
+    const ex = await fetchExampleSentence(currentWord, dictData?.example, true);
+    if (ex) result.example = ex;
   }
 
   return result;
