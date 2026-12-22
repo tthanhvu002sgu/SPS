@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { WORD_TYPES, MAIN_TOPICS, normalizeTag } from './tags';
 
-export const autoTagWords = async (wordsToTag, apiKey, topics = MAIN_TOPICS, model = 'gemini-2.5-flash-lite') => {
+export const autoTagWords = async (wordsToTag, apiKey, model = 'gemini-2.5-flash-lite') => {
   if (!apiKey) {
     throw new Error('Thiếu API Key của Gemini. Vui lòng cập nhật trong Settings.');
   }
@@ -44,7 +44,7 @@ TRẢ VỀ DUY NHẤT MỘT MẢNG JSON HỢP LỆ (không dùng markdown codebl
 
   try {
     const response = await axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
@@ -52,7 +52,7 @@ TRẢ VỀ DUY NHẤT MỘT MẢNG JSON HỢP LỆ (không dùng markdown codebl
         }
       },
       {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'x-goog-api-key':apiKey, 'Content-Type': 'application/json' }
       }
     );
 
@@ -71,10 +71,10 @@ TRẢ VỀ DUY NHẤT MỘT MẢNG JSON HỢP LỆ (không dùng markdown codebl
     }));
 
   } catch (error) {
-    console.error('Error auto-tagging words:', error);
+
     if (error.response) {
-      throw new Error(`Lỗi từ Gemini API: ${error.response.data.error?.message || error.response.statusText}`);
+      throw new Error(`Lỗi từ Gemini API: ${error.response.data.error?.message || error.response.statusText}`,{cause:error});
     }
-    throw new Error('Lỗi không thể phân loại từ vựng tự động. Định dạng JSON không hợp lệ hoặc lỗi mạng.');
+    throw new Error('Lỗi không thể phân loại từ vựng tự động. Định dạng JSON không hợp lệ hoặc lỗi mạng.',{cause:error});
   }
 };

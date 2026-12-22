@@ -1,18 +1,22 @@
 # SpacedRep
 
-App học từ vựng tiếng Anh với **lặp lại ngắt quãng (SRS / SuperMemo-2)**, flashcard, bài đặt câu (Gemini), import Excel/CSV, lưu local trên trình duyệt.
+Ứng dụng học từ vựng tiếng Anh với lịch FSRS riêng cho nhận diện, gợi nhớ và cụm từ. Dữ liệu học nằm trong IndexedDB của trình duyệt. Gemini là tùy chọn.
 
 ## 0. Setup
+
+Dùng Node.js 24 trở lên theo yêu cầu của `ts-fsrs` 6.0.1.
 
 ```bash
 npm install
 npm run dev      # dev server
+node --test      # bộ kiểm thử, dùng dữ liệu mẫu cho Gemini
+npm run lint
 npm run build    # production build → dist/
 npm run preview  # xem bản build
 npm run deploy   # gh-pages (base: /SPS/)
 ```
 
-- Stack: React 19 + Vite 8, localStorage, optional Gemini API.
+- Stack: React 19 + Vite 8, IndexedDB, optional Gemini API.
 - Deploy: `homepage` / `base` = `/SPS/` (GitHub Pages).
 
 ## 1. Tổng quan tính năng
@@ -21,19 +25,23 @@ npm run deploy   # gh-pages (base: /SPS/)
 - **Nguồn gợi ý**. Ứng dụng gửi từng từ tra cứu đến [Datamuse API](https://www.datamuse.com/api/) để lấy quan hệ đồng nghĩa, trái nghĩa, loại cụ thể từ WordNet và từ cùng ngữ cảnh. Nếu thiếu kết quả cho một cụm, ứng dụng thử từng thành phần và ghi rõ từ nguồn. Gợi ý cần Internet, không gọi Gemini. Ứng dụng loại từ đã lưu và ưu tiên từ chưa gợi ý gần đây.
 - **Chi tiết gợi ý**. Cả hai popup tải nền tối đa 3 từ cùng lúc, dùng Free Dictionary và Datamuse cho IPA, Free Dictionary và Tatoeba cho ví dụ, Google Translate cho nghĩa và bản dịch câu. Bấm **Thêm** để lưu ngay thẻ SRS kèm chủ đề của từ gốc. Ứng dụng tiếp tục điền dữ liệu thiếu và tìm tối đa 3 collocations qua Datamuse ngay cả khi đóng popup. Số lượng thực tế tùy dữ liệu nguồn.
 
-- **Học SRS**: hàng đợi từ đến hạn (ưu tiên quá hạn & xáo trộn ngẫu nhiên từ cùng hạn ôn), giới hạn daily, 2 mức chấm (Quên / Dễ).
+- **Smart Study** ưu tiên học lại, quá hạn, đến hạn, bài bổ trợ và từ mới. Lọc theo thư mục hoặc chủ đề. Hạn mức áp dụng trên toàn thư viện.
+- **Flashcard**. Chọn **Không nhớ** trước khi lật để xem lời giải và thử lại sau ba thẻ khác hoặc ở cuối phiên. Sau ba lần sai, thẻ chuyển sang phiên sau. Chạm hoặc nhấn Space để lật. Phím 1 là Good và phím 2 là Easy. Nhấn Ctrl hoặc Enter để nghe khi từ tiếng Anh đã hiện.
+- **Kỹ năng**. Gõ từ, điền từ trong câu, luyện cụm từ và đặt câu. Dùng nút Sửa từ trong Thư viện để khai báo dạng biến đổi và đáp án thay thế. Mở chi tiết để lưu thẻ cụm từ, xem lịch sử, sửa mẹo và luyện riêng.
+- **Tiến độ**. Xem lịch bảy ngày, nợ cũ, trạng thái, từ khó, kết quả theo kỹ năng và lịch sử hoạt động. Tỷ lệ nhớ dùng lượt ôn theo lịch hợp lệ đầu ngày với khoảng cách 1, 6–8 và 28–32 ngày tròn. Lượt thử lại được loại khỏi phép tính.
+- **Học với AI**. Tạo mẹo, ví dụ, họ từ, truyện 5–10 từ, câu hỏi ngữ cảnh, phân tích lỗi và hội thoại. Kiểm tra dữ liệu sẽ gửi trước khi yêu cầu Gemini. Có thể lưu một lỗi ở màn xem đáp án hoặc bật lưu lỗi trong Cài đặt. Học liệu đã lưu dùng được ngoại tuyến.
 - **Collocations & Ví dụ**: Tự động lấy **3 Collocations tiếng Anh chuẩn ngữ liệu** (Datamuse API / COCA corpus) và **câu ví dụ ngữ cảnh sinh động** (Tatoeba Bilingual Corpus & Dictionary API), hiển thị trên thẻ Flashcard và danh sách từ vựng.
 - **Điền dữ liệu tự động (Batch Enrichment)**: Quét và làm giàu hàng loạt từ vựng thiếu thông tin (nghĩa TV, collocations, ví dụ, phiên âm) với thanh tiến trình trực quan, xử lý song song không làm nghẽn giao diện.
 - **Luyện tự do**: ôn không ảnh hưởng lịch SRS.
-- **Lọc tag** khi bắt đầu phiên; **xáo mặt thẻ** Anh ↔ Việt.
+- **Tiếp tục phiên**. Chuyển tab hoặc đóng ứng dụng để giữ hàng đợi. Dừng phiên sẽ đóng hàng đợi và giữ kết quả đã chấm.
 - **Bài đặt câu** sau flashcard (bật/tắt, giới hạn số từ, bỏ qua trong phiên).
 - **Hoàn tác** chấm điểm gần nhất (nút / Ctrl+Z).
 - **Thư viện**: thêm thủ công / nhanh / Excel-CSV, tìm kiếm, filter (đến hạn / chưa học / thành thạo / tag / từ loại / thiếu collocations / thiếu ví dụ / thiếu nghĩa), sửa/xóa, phân trang.
 - **Auto-tag** (Gemini) + gợi ý chủ đề mới.
-- **Cài đặt**: daily limit, interval, giọng TTS, theme Sepia/Dark, Gemini key/model, bật câu & max câu.
-- **Backup**: export JSON đầy đủ (words + history + topics + settings); import merge hoặc replace; auto-backup hàng ngày; restore; export JSON/Excel/CSV sạch không kèm SRS hoặc chỉ từ chưa học (kèm cột Collocations).
+- **Cài đặt**. Mặc định 10 từ mới, 80 thẻ ôn, 15 thẻ mỗi phiên và mục tiêu 20 phút mỗi ngày. Có thể tắt mục tiêu phút bằng cách đặt 0. Mục tiêu ghi nhớ 80%, 85%, 90% hoặc 95% áp dụng ở lần chấm tiếp theo.
+- **Sao lưu**. Trong Thư viện → Dữ liệu, JSON (Tất cả) lưu hồ sơ v3 gồm cài đặt, thư mục, thẻ, lượt trả lời, học liệu và phiên dở dang. Khóa Gemini chỉ ở máy hiện tại. Để chia sẻ nội dung từ vựng, chọn JSON sạch. Excel/CSV chỉ mang lịch tóm tắt của chiều Anh → Việt.
 - **PWA nhẹ**: manifest + service worker cache shell offline.
-- **Hiệu năng**: load localStorage không block UI; dịch VI nền; lazy tab Library/Settings; dynamic `xlsx`.
+- **Hiệu năng**: đọc IndexedDB không block UI; dịch VI nền; lazy tab Library/Settings; dynamic `xlsx`.
 
 ## 2. Kiến trúc hệ thống
 
@@ -48,13 +56,23 @@ src/
     AddWord.jsx        # add / quick / auto-tag / auto-enrich collocations
     ImportExcelCSV.jsx # dynamic xlsx import kèm collocations
     Settings.jsx
+    Workshop.jsx       # tạo và lưu học liệu AI
+    WordProgress.jsx   # lịch sử và bài luyện riêng
     Dashboard.jsx
-  utils/srs.js, tags.js, aiTagger.js, enrichVocab.js, storage.js
+  utils/srs.js, session.js, exercises.js, reports.js, learningAI.js
+  utils/profile.js, database.js, storage.js, tags.js, aiTagger.js, enrichVocab.js
 public/
   manifest.webmanifest, sw.js, logo.svg
 ```
 
-- Data keys: `spacedrep_vocab_data`, `spacedrep_settings`, `spacedrep_review_history`, `spacedrep_topics`, `spacedrep_folders`, `spacedrep_full_backup`.
+### Chuyển đổi và khôi phục
+
+Lần mở đầu tiên đọc bản cũ từ localStorage và sao lưu trước khi chuyển sang IndexedDB `spacedrep-learning`. Ứng dụng giữ ngày ôn cũ và số liệu tổng hợp. Mỗi hồ sơ có bản sao theo ngày, có thể mở lại bản trước nâng cấp từ Cài đặt. Dùng chế độ Ghi đè để phục hồi đầy đủ phiên và cài đặt từ JSON. Gộp đối chiếu từ theo tên chuẩn hóa, lượt trả lời theo ID và giữ hạn gần nhất được chấm. Với số liệu cũ trùng ngày, ứng dụng giữ tổng lớn hơn để tránh cộng lặp.
+
+Hạn mức cũ được chia khoảng 25% cho từ mới và 75% cho ôn. Nếu chỉ có một lượt, ưu tiên ôn. Khi thẻ cũ được chấm lần đầu, khoảng cách SM-2 là ước lượng ban đầu cho độ ổn định, độ khó khởi tạo bằng 5 nếu đã có ngày ôn trước. Từ chưa học dùng tham số mặc định của ts-fsrs 6.0.1. Tối đa ba thẻ chiều ngược mới được đưa vào mỗi phiên.
+
+Từ 100 quan sát có độ ổn định trước lượt ôn và khoảng cách ít nhất một ngày, ứng dụng thử hiệu chỉnh hệ số suy giảm của FSRS trên 80% dữ liệu đầu. Chỉ áp dụng khi sai số Brier trên 20% mới hơn giảm trên 0,001 so với mặc định.
+
 - Theme: `data-theme="sepia" | "dark"` trên `<html>`.
 
 ## 3. Các component
@@ -68,7 +86,7 @@ public/
 | `EnrichModal` | Modal làm giàu dữ liệu tự động hàng loạt (3 Collocations, ví dụ, nghĩa TV) |
 | `ImportExcelCSV` | Parse Excel/CSV (lazy xlsx) hỗ trợ cột Collocations & auto-fetch |
 | `Settings` | Theme, SRS, Gemini, data tools & khôi phục backup |
-| `Dashboard` | Streak, mastered, accuracy 7 ngày |
+| `Dashboard` | Tiến độ, dự báo, tỷ lệ nhớ, từ khó và hoạt động theo ngày |
 
 ## 4. Các task đã làm
 
@@ -187,7 +205,6 @@ public/
 
 ## 5. Các task chưa làm
 
-- IndexedDB khi data rất lớn
 - Sync cloud (optional)
 - Heatmap lịch sử dài hạn
 - Modal confirm thay `window.confirm` toàn app

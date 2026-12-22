@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { Sparkles, X, Check, Loader2, Play, Square, Layers, BookOpen, Volume2, Globe, AlertCircle } from 'lucide-react';
 import { enrichWordsBatch } from '../utils/enrichVocab';
 
@@ -41,16 +41,7 @@ const EnrichModal = ({ isOpen, onClose, words = [], filteredWords = [], onBatchU
 
   const dynamicMissingCount = words.filter(isMissingBySelectedOptions).length;
 
-  useEffect(() => {
-    if (isOpen) {
-      setIsRunning(false);
-      setProgress({ current: 0, total: 0, activeWord: '', percent: 0 });
-      setResultSummary(null);
-      setErrorMsg('');
-      isCancelledRef.current = false;
-      enrichedCountRef.current = 0;
-    }
-  }, [isOpen]);
+
 
   if (!isOpen) return null;
 

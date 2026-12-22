@@ -1,4 +1,8 @@
-import { useState, useMemo, useEffect } from 'react';
+import WordProgress from './WordProgress';
+import {statusNames,isDue,status} from '../utils/srs';
+import {matches} from '../utils/session';
+import {byWord} from '../utils/reports';
+import { useState, useMemo } from 'react';
 import { Edit2, Trash2, Save, X, Search as SearchIcon, ChevronLeft, ChevronRight, Folder, Settings2, Filter, Tag, Download, Sparkles, Layers, Plus, Compass, Network } from 'lucide-react';
 import AddWord from './AddWord';
 import FolderManagerModal from './FolderManagerModal';
@@ -8,7 +12,7 @@ import { isWordType, isStatusTag } from '../utils/tags';
 import { formatLineBreaks } from '../utils/formatText';
 
 const WordList = ({
-  onSuggest,
+  onSuggest,app,
   words,
   settings,
   topics,
@@ -30,8 +34,8 @@ const WordList = ({
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({ word: '', meaning: '', viMeaning: '', example: '', collocations: '', phonetic: '', wordType: '', tags: [] });
   const [currentPage, setCurrentPage] = useState(1);
-  const [filterTag, setFilterTag] = useState('');
-  const [filterType, setFilterType] = useState('');
+  const [chosenTag, setFilterTag] = useState('');
+  const [chosenType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState(''); // '', due, mastered, new
   const [filterMissing, setFilterMissing] = useState(''); // '', 'meaning', 'example', 'phonetic', 'collocations'
   const [activeFolderId, setActiveFolderId] = useState('default');
@@ -56,11 +60,7 @@ const WordList = ({
     return Array.from(set).sort();
   }, [words]);
 
-  useEffect(() => {
-    if (filterTag && !availableTags.includes(filterTag)) {
-      setFilterTag('');
-    }
-  }, [availableTags, filterTag]);
+  const filterTag=availableTags.includes(chosenTag)?chosenTag:'';
 
   const availableTypes = useMemo(() => {
     const set = new Set();
@@ -72,30 +72,22 @@ const WordList = ({
     return Array.from(set).sort();
   }, [words]);
 
-  useEffect(() => {
-    if (filterType && !availableTypes.includes(filterType)) {
-      setFilterType('');
-    }
-  }, [availableTypes, filterType]);
+  const filterType=availableTypes.includes(chosenType)?chosenType:'';
 
+  const {now,cards}=app;
+  const index=useMemo(()=>byWord(cards),[cards]);
   const filteredWords = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    const today = new Date().setHours(0, 0, 0, 0);
+
     const activeFolder = folders.find(f => f.id === activeFolderId);
 
     return words.filter((w) => {
-      if (activeFolder && !activeFolder.isDefault) {
-        const hasTag = (w.tags || []).some(t => (activeFolder.tags || []).includes(t));
-        const hasType = (activeFolder.tags || []).includes(w.wordType);
-        const hasId = (activeFolder.wordIds || []).includes(w.id);
-        if (!hasTag && !hasType && !hasId) return false;
-      }
-      
-      if (filterTag && !(w.tags || []).includes(filterTag)) return false;
-      if (filterType && w.wordType !== filterType) return false;
-      if (filterStatus === 'mastered' && !(w.repetition >= 3)) return false;
-      if (filterStatus === 'new' && w.repetition !== 0) return false;
-      if (filterStatus === 'due' && !(w.nextReviewDate <= today && !w.isReviewedToday)) return false;
+      if(!matches(w,activeFolder,filterTag))return false;
+      if(filterType && w.wordType!==filterType)return false;
+      const list=index.get(w.id);
+      if(filterStatus==='due'&&!list.some(c=>isDue(c,now)&& (c.state!==0||c.direction!=='en')))return false;
+      if(filterStatus==='hard'&&!list.some(c=>c.hard))return false;
+      if(statusNames.includes(filterStatus)&&!list.some(c=>status(c)===filterStatus))return false;
 
       if (filterMissing === 'meaning' && (w.meaning || w.viMeaning)) return false;
       if (filterMissing === 'example' && w.example) return false;
@@ -112,7 +104,7 @@ const WordList = ({
         (w.wordType && w.wordType.toLowerCase().includes(q))
       );
     });
-  }, [words, searchTerm, filterTag, filterType, filterStatus, filterMissing, activeFolderId, folders]);
+  }, [words, searchTerm, filterTag, filterType, filterStatus, filterMissing, activeFolderId, folders,index,now]);
 
   const totalItems = filteredWords.length;
   const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
@@ -144,6 +136,7 @@ const WordList = ({
   const startEdit = (word) => {
     setEditingId(word.id);
     setEditForm({
+      memo:word.memo||'',answers:(word.answers||[]).join(', '),
       word: word.word,
       phonetic: word.phonetic || '',
       meaning: word.meaning || '',
@@ -167,11 +160,13 @@ const WordList = ({
 
       updateWord({
         ...originalWord,
-        word: editForm.word,
+        memo:editForm.memo, answers:editForm.answers.split(/[,;\n]/).map(v=>v.trim()).filter(Boolean),
+        word: editForm.word.trim()||originalWord.word,
         phonetic: editForm.phonetic,
         meaning: editForm.meaning,
         viMeaning: editForm.viMeaning,
         example: editForm.example,
+        exampleVi: originalWord.example===editForm.example?originalWord.exampleVi:'',
         collocations: parsedCollocations,
         wordType: editForm.wordType,
         tags: editForm.tags,
@@ -456,8 +451,8 @@ const WordList = ({
           >
             <option value="" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Trạng thái: Tất cả</option>
             <option value="due" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Đến hạn ôn tập</option>
-            <option value="new" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Chưa học (mới)</option>
-            <option value="mastered" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Thành thạo (SRS ≥ 3)</option>
+            {statusNames.map(label=><option key={label}>{label}</option>)}
+            <option value="hard">Khó nhớ</option>
           </select>
 
           {/* Word Type Dropdown */}
@@ -640,6 +635,8 @@ const WordList = ({
                       placeholder="Định nghĩa tiếng Anh"
                     />
                   </div>
+                  <input className="input-field" placeholder="Mẹo ghi nhớ" value={editForm.memo} onChange={e=>setEditForm({...editForm,memo:e.target.value})}/>
+                  <input className="input-field" placeholder="Đáp án và dạng biến đổi đã xác nhận, cách nhau bằng dấu phẩy" value={editForm.answers} onChange={e=>setEditForm({...editForm,answers:e.target.value})}/>
                   <textarea
                     className="input-field"
                     value={editForm.collocations}
@@ -788,6 +785,7 @@ const WordList = ({
                         &ldquo;{formatLineBreaks(word.example)}&rdquo;
                       </p>
                     )}
+                    <WordProgress app={app} word={word} cards={index.get(word.id)}/>
                   </div>
 
                   {/* Word actions */}
@@ -903,7 +901,7 @@ const WordList = ({
       )}
 
       {showDataModal && (
-        <DataModal
+        <DataModal index={index}
           words={words}
           filteredWords={filteredWords}
           importData={importData}
@@ -929,4 +927,3 @@ const WordList = ({
 };
 
 export default WordList;
-

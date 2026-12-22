@@ -1,7 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import axios from 'axios';
+import { useState, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { getInitialSRSData } from '../utils/srs';
 import { 
   Upload, 
   FileSpreadsheet, 
@@ -36,7 +34,7 @@ const EFACTOR_HEADERS = ['e-factor', 'efactor', 'ease', 'hệ số dễ', 'ef'];
 const NEXT_REVIEW_HEADERS = ['next review date', 'nextreviewdate', 'ngày ôn tiếp theo', 'ngày ôn'];
 const LAST_REVIEW_HEADERS = ['last reviewed', 'lastreviewed', 'lần ôn cuối', 'ngày ôn cuối'];
 
-const ImportExcelCSV = ({ words = [], onUpdateWord, onAdd, onAddWords, onCloseTab }) => {
+const ImportExcelCSV = ({ words = [], onUpdateWord, onAdd, onCloseTab }) => {
   const [parsedWords, setParsedWords] = useState([]);
   const [selectedWordIds, setSelectedWordIds] = useState(new Set());
   const [isDragOver, setIsDragOver] = useState(false);
@@ -55,58 +53,6 @@ const ImportExcelCSV = ({ words = [], onUpdateWord, onAdd, onAddWords, onCloseTa
   const [error, setError] = useState('');
 
   const fileInputRef = useRef(null);
-
-  // Reset page to 1 when filters or search terms change to prevent empty renders
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, autoFetch, updateDuplicates, parsedWords.length]);
-
-  // Helper APIs from AddWord
-  const translateToVi = async (text) => {
-    try {
-      const res = await axios.get(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=${encodeURIComponent(text)}`);
-      return res.data[0][0][0];
-    } catch (e) {
-      console.error("Translation error", e);
-      return "";
-    }
-  };
-
-  const fetchFromDictionary = async (searchWord) => {
-    try {
-      const response = await axios.get(`https://api.dictionaryapi.dev/api/v2/entries/en/${searchWord}`);
-      const data = response.data[0];
-      
-      let fetchedMeaning = '';
-      let fetchedExample = '';
-      let fetchedPhonetic = data.phonetic || '';
-
-      if (!fetchedPhonetic && data.phonetics) {
-        const p = data.phonetics.find(ph => ph.text);
-        if (p) fetchedPhonetic = p.text;
-      }
-
-      if (data.meanings && data.meanings.length > 0) {
-        fetchedMeaning = data.meanings[0].definitions[0]?.definition || '';
-        fetchedExample = data.meanings[0].definitions[0]?.example || '';
-
-        for (const meaning of data.meanings) {
-          for (const def of meaning.definitions) {
-            if (def.example) {
-              fetchedMeaning = def.definition;
-              fetchedExample = def.example;
-              break;
-            }
-          }
-          if (fetchedExample) break;
-        }
-      }
-      return { fetchedMeaning, fetchedExample, fetchedPhonetic };
-    } catch (err) {
-      console.error(err);
-      return null;
-    }
-  };
 
   // Download sample CSV template with UTF-8 BOM
   const handleDownloadTemplate = () => {
@@ -299,6 +245,7 @@ const ImportExcelCSV = ({ words = [], onUpdateWord, onAdd, onAddWords, onCloseTa
           return;
         }
 
+        setCurrentPage(1);
         setParsedWords(items);
         setSelectedWordIds(initialSelected);
       } catch (err) {
@@ -509,6 +456,7 @@ const ImportExcelCSV = ({ words = [], onUpdateWord, onAdd, onAddWords, onCloseTa
   };
 
   const removeParsedItem = (id) => {
+    setCurrentPage(1);
     setParsedWords(prev => prev.filter(item => item.id !== id));
     setSelectedWordIds(prev => {
       const next = new Set(prev);
@@ -701,7 +649,7 @@ const ImportExcelCSV = ({ words = [], onUpdateWord, onAdd, onAddWords, onCloseTa
                   className="input-field" 
                   placeholder="Lọc từ..." 
                   value={searchTerm}
-                  onChange={e => setSearchTerm(e.target.value)}
+                  onChange={e => {setCurrentPage(1);setSearchTerm(e.target.value)}}
                   style={{ paddingLeft: '1.8rem', paddingTop: '0.3rem', paddingBottom: '0.3rem', fontSize: '0.8rem' }}
                 />
               </div>

@@ -1,10 +1,10 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { X, Download, Upload, FileSpreadsheet, FileText } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { localDay,wordStatus } from '../utils/srs';
 import { v4 as uuidv4 } from 'uuid';
 
 const DataModal = ({
-  words,
+  words,index,
   filteredWords,
   importData,
   importSnapshot,
@@ -19,22 +19,13 @@ const DataModal = ({
   const excelInputRef = useRef(null);
   const csvInputRef = useRef(null);
 
-  const cleanSRSInfo = (word) => {
-    const {
-      repetition,
-      interval,
-      efactor,
-      ease,
-      nextReviewDate,
-      lastReviewed,
-      isReviewedToday,
-      ...cleanWord
-    } = word;
-    return cleanWord;
-  };
+  const cleanSRSInfo = word => Object.fromEntries(Object.entries(word).filter(([k])=>!['repetition','interval','efactor','ease','nextReviewDate','lastReviewed','isReviewedToday'].includes(k)));
 
   const getExportData = (useFiltered) => {
-    let source = useFiltered ? filteredWords : words;
+    let source = (useFiltered ? filteredWords : words).map(w=>{
+      const c=index.get(w.id).find(c=>c.direction==='en');
+      return {...w,lastReviewed:c.last,nextReviewDate:c.due,repetition:c.memory?.reps||c.legacy?.repetition||0,interval:c.interval};
+    });
     if (onlyNoSRS) {
       source = source.filter(
         (w) => (!w.lastReviewed || w.lastReviewed === null) && (w.repetition === 0 || !w.repetition)
@@ -53,31 +44,29 @@ const DataModal = ({
     }
 
     let dataToExport;
-    if (!useFiltered && !shouldStrip && !onlyNoSRS && getFullSnapshotForBackup) {
-      dataToExport = getFullSnapshotForBackup();
+    if (!shouldStrip && !onlyNoSRS && getFullSnapshotForBackup) {
+      dataToExport = getFullSnapshotForBackup(useFiltered?source:undefined);
     } else {
       dataToExport = shouldStrip ? source.map(cleanSRSInfo) : source;
     }
 
     const suffix = `${onlyNoSRS ? '_unstudied' : ''}${shouldStrip ? '_no_srs' : ''}`;
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(dataToExport, null, 2));
+    const dataStr=URL.createObjectURL(new Blob([JSON.stringify(dataToExport)],{type:'application/json'}));
     const node = document.createElement('a');
     node.setAttribute('href', dataStr);
     node.setAttribute('download', `spacedrep_vocab${suffix}_${new Date().toISOString().split('T')[0]}.json`);
     document.body.appendChild(node);
     node.click();
     node.remove();
+    setTimeout(()=>URL.revokeObjectURL(dataStr),1000);
     setDataMessage(`Đã xuất file JSON${shouldStrip ? ' (không có SRS)' : ''}${onlyNoSRS ? ' (từ chưa học)' : ''} thành công.`);
     setTimeout(() => setDataMessage(''), 3000);
   };
 
-  const getSRSStatus = (word) => {
-    if (!word.lastReviewed && (!word.repetition || word.repetition === 0)) return 'Chưa học';
-    if (word.repetition >= 3) return 'Thành thạo';
-    return 'Đang học';
-  };
+  const getSRSStatus = word=>wordStatus(index.get(word.id));
 
-  const handleExportExcel = (useFiltered) => {
+  const handleExportExcel = async (useFiltered) => {
+    const XLSX=await import('xlsx');
     const dataToExport = getExportData(useFiltered);
     if (dataToExport.length === 0) {
       alert('Không có từ vựng nào để xuất.');
@@ -99,8 +88,8 @@ const DataModal = ({
         row['Repetition'] = w.repetition ?? 0;
         row['Interval (Days)'] = w.interval ?? 1;
         row['E-Factor'] = w.efactor ?? w.ease ?? 2.5;
-        row['Next Review Date'] = w.nextReviewDate ? new Date(w.nextReviewDate).toISOString().split('T')[0] : '';
-        row['Last Reviewed'] = w.lastReviewed ? new Date(w.lastReviewed).toISOString().split('T')[0] : '';
+        row['Next Review Date'] = w.nextReviewDate ? localDay(w.nextReviewDate) : '';
+        row['Last Reviewed'] = w.lastReviewed ? localDay(w.lastReviewed) : '';
       }
       return row;
     });
@@ -141,8 +130,8 @@ const DataModal = ({
           w.repetition ?? 0,
           w.interval ?? 1,
           w.efactor ?? w.ease ?? 2.5,
-          w.nextReviewDate ? new Date(w.nextReviewDate).toISOString().split('T')[0] : '',
-          w.lastReviewed ? new Date(w.lastReviewed).toISOString().split('T')[0] : ''
+          w.nextReviewDate ? localDay(w.nextReviewDate) : '',
+          w.lastReviewed ? localDay(w.lastReviewed) : ''
         );
       }
       return baseRow;
@@ -209,8 +198,8 @@ const DataModal = ({
           return;
         }
         setTimeout(() => setDataMessage(''), 4000);
-      } catch {
-        alert('Không đọc được file backup (JSON lỗi).');
+      } catch (error) {
+        alert('Không nhập được JSON. '+error.message);
       }
     };
     reader.readAsText(file);
@@ -222,8 +211,9 @@ const DataModal = ({
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
+        const XLSX=await import("xlsx");
         const data = new Uint8Array(event.target.result);
         const workbook = XLSX.read(data, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
@@ -350,8 +340,9 @@ const DataModal = ({
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
+        const XLSX=await import("xlsx");
         const data = new Uint8Array(event.target.result);
         const workbook = XLSX.read(data, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
@@ -541,7 +532,7 @@ const DataModal = ({
               <Download size={18} /> Xuất Dữ Liệu
             </h4>
 
-            {/* SRS Toggles */}
+            <p style={{fontSize:'0.82rem',marginBottom:8}}>JSON đầy đủ gồm lịch ôn, phiên học và học liệu đã lưu. Khóa Gemini luôn được loại bỏ. Dùng JSON sạch khi chỉ muốn chia sẻ từ vựng.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginBottom: '0.75rem', fontSize: '0.85rem', background: 'var(--glass-bg)', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', userSelect: 'none' }}>
                 <input

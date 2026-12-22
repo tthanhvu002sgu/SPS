@@ -1,5 +1,7 @@
+function approveTagging(words){
+  return window.confirm('Gửi các từ và nghĩa sau cho Gemini để phân loại?\n'+words.map(w=>[w.word,w.meaning,w.viMeaning].filter(Boolean).join(' · ')).join('\n'));
+}
 import { useState } from 'react';
-import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 import { getInitialSRSData } from '../utils/srs';
 import { Search, Plus, Loader2, FileSpreadsheet, Zap, Bot, X } from 'lucide-react';
@@ -7,7 +9,7 @@ import ImportExcelCSV from './ImportExcelCSV';
 import { autoTagWords } from '../utils/aiTagger';
 import { enrichSingleWord } from '../utils/enrichVocab';
 
-const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, onAdd, onAddWords, onClose }) => {
+const AddWord = ({ words = [], settings, addTopic, onUpdateWord, onAdd, onAddWords, onClose }) => {
   const [activeAddTab, setActiveAddTab] = useState('manual');
   const [word, setWord] = useState('');
   const [meaning, setMeaning] = useState('');
@@ -82,7 +84,7 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
       return;
     }
 
-    if (!window.confirm(`Tìm thấy ${wordsToTag.length} từ vựng chưa có Tag. Quá trình này sẽ gọi AI và mất vài phút, bạn có muốn bắt đầu không?`)) return;
+    if (!approveTagging(wordsToTag)) return;
 
     setIsAutoTagging(true);
     setError('');
@@ -97,7 +99,7 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
     for (let i = 0; i < wordsToTag.length; i += BATCH_SIZE) {
       const batch = wordsToTag.slice(i, i + BATCH_SIZE);
       try {
-        const aiTags = await autoTagWords(batch, settings.geminiApiKey, topics, settings.geminiModel);
+        const aiTags = await autoTagWords(batch, settings.geminiApiKey, settings.geminiModel);
         aiTags.forEach(t => {
           const match = batch.find(w => w.word.toLowerCase() === t.word.toLowerCase());
           if (match) {
@@ -133,52 +135,6 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
     setTimeout(() => setSuccess(''), 5000);
   };
 
-
-  const translateToVi = async (text) => {
-    try {
-      const res = await axios.get(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=${encodeURIComponent(text)}`);
-      return res.data[0][0][0];
-    } catch (e) {
-      console.error("Translation error", e);
-      return "";
-    }
-  };
-
-  const fetchFromDictionary = async (searchWord) => {
-    try {
-      const response = await axios.get(`https://api.dictionaryapi.dev/api/v2/entries/en/${searchWord}`);
-      const data = response.data[0];
-      
-      let fetchedMeaning = '';
-      let fetchedExample = '';
-      let fetchedPhonetic = data.phonetic || '';
-
-      if (!fetchedPhonetic && data.phonetics) {
-        const p = data.phonetics.find(ph => ph.text);
-        if (p) fetchedPhonetic = p.text;
-      }
-
-      if (data.meanings && data.meanings.length > 0) {
-        fetchedMeaning = data.meanings[0].definitions[0]?.definition || '';
-        fetchedExample = data.meanings[0].definitions[0]?.example || '';
-
-        for (const meaning of data.meanings) {
-          for (const def of meaning.definitions) {
-            if (def.example) {
-              fetchedMeaning = def.definition;
-              fetchedExample = def.example;
-              break;
-            }
-          }
-          if (fetchedExample) break;
-        }
-      }
-      return { fetchedMeaning, fetchedExample, fetchedPhonetic };
-    } catch (err) {
-      console.error(err);
-      return null;
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -223,7 +179,7 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
       return;
     }
 
-    let addedCount = 0;
+
     const finalWordsToSave = [];
     const pendingSugg = [];
 
@@ -255,9 +211,9 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
       finalWordsToSave.push(enrichedWord);
     }
 
-    if (settings?.geminiApiKey && finalWordsToSave.length > 0) {
+    if (settings?.geminiApiKey && finalWordsToSave.length > 0 && approveTagging(finalWordsToSave)) {
       try {
-        const aiTags = await autoTagWords(finalWordsToSave, settings.geminiApiKey, topics, settings.geminiModel);
+        const aiTags = await autoTagWords(finalWordsToSave, settings.geminiApiKey, settings.geminiModel);
         aiTags.forEach(t => {
           const match = finalWordsToSave.find(w => w.word.toLowerCase() === t.word.toLowerCase());
           if (match) {
@@ -276,7 +232,7 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
 
     const wordsWithoutSugg = finalWordsToSave.filter(w => !pendingSugg.some(s => s.wordObj.id === w.id));
     wordsWithoutSugg.forEach(w => onAdd(w));
-    addedCount = wordsWithoutSugg.length;
+    const addedCount = wordsWithoutSugg.length;
 
     if (pendingSugg.length > 0) {
       setPendingTagSuggestions(pendingSugg);
@@ -319,7 +275,7 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
     const parsedWords = [];
     for (const line of lines) {
       const parts = line.split(':');
-      let w = '';
+      let w;
       let translation = '';
       let ex = '';
 
@@ -401,9 +357,9 @@ const AddWord = ({ words = [], settings, topics = [], addTopic, onUpdateWord, on
 
       let pendingSugg = [];
 
-      if (settings?.geminiApiKey && newWordsList.length > 0) {
+      if (settings?.geminiApiKey && newWordsList.length > 0 && approveTagging(newWordsList)) {
         try {
-          const aiTags = await autoTagWords(newWordsList, settings.geminiApiKey, topics, settings.geminiModel);
+          const aiTags = await autoTagWords(newWordsList, settings.geminiApiKey, settings.geminiModel);
           aiTags.forEach(t => {
             const match = newWordsList.find(w => w.word.toLowerCase() === t.word.toLowerCase());
             if (match) {

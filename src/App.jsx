@@ -2,11 +2,16 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS, safeGetItem, safeSetItem } from './utils/storage';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { v4 as uuid } from 'uuid';
+import { plan, start } from './utils/session';
+import Dashboard from './components/Dashboard';
+import './learning.css';
 import { useVocab } from './hooks/useVocab';
 import StudySession from './components/StudySession';
 import Suggestions from './components/Suggestions';
 import { Sparkles, BrainCircuit, Settings as SettingsIcon, Library, Loader2 } from 'lucide-react';
 
+const Workshop = lazy(() => import('./components/Workshop'));
 const WordList = lazy(() => import('./components/WordList'));
 const Settings = lazy(() => import('./components/Settings'));
 
@@ -15,7 +20,9 @@ const localDay = () => format(new Date(), 'yyyy-MM-dd');
 const TabFallback = () => (
   <div className="tab-fallback">
     <Loader2 size={28} className="spin text-gradient" />
-    <span className="text-muted" style={{ fontSize: '0.9rem' }}>Đang tải...</span>
+    <span className="text-muted" style={{ fontSize: '0.9rem' }}>
+      Đang tải...
+    </span>
   </div>
 );
 
@@ -34,6 +41,7 @@ const AppSkeleton = () => (
 );
 
 function App() {
+  const vocab = useVocab();
   const {
     words,
     settings,
@@ -55,11 +63,13 @@ function App() {
     importData,
     importSnapshot,
     getFullSnapshotForBackup,
-    reviewHistory,
-    recordReview,
-    undoRecordReview,
-    streak,
-  } = useVocab();
+    profile,
+    change,
+    session,
+    error,
+    fatal,
+    restore,
+  } = vocab;
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -68,7 +78,8 @@ function App() {
   const [day, setDay] = useState(localDay);
   const [seenDay, setSeenDay] = useState(() => safeGetItem(STORAGE_KEYS.SUGGESTIONS_DAY));
   const [suggestion, setSuggestion] = useState(null);
-  const showSuggestions = words.length > 0 && (suggestion !== null || seenDay !== day);
+  const showSuggestions =
+    words.length > 0 && (!session || suggestion) && (suggestion !== null || seenDay !== day);
 
   useEffect(() => {
     const checkDay = () => {
@@ -90,9 +101,48 @@ function App() {
     setSuggestion(null);
   };
 
+  function launch(options, queue) {
+    const items = queue || plan(profile, Date.now(), options).queue;
+    if (!items.length) return;
+    if (
+      session &&
+      (session.queue.length || session.feedback || session.sentences.length) &&
+      !window.confirm('Kết thúc phiên đang học để mở phiên mới? Kết quả đã chấm sẽ được giữ lại.')
+    )
+      return;
+    change((p) => ({
+      ...p,
+      session: {
+        ...start(
+          items,
+          uuid(),
+          options.skip ? { ...p.settings, enableSentencePractice: false } : p.settings,
+        ),
+        folderId: options.folder?.id,
+        tag: options.tag,
+      },
+    }));
+    navigate('/study');
+  }
+  const app = {
+    ...vocab,
+    launch,
+    ai: (wordId, tool = 'memo') => navigate('/ai', { state: { wordId, tool } }),
+  };
   const navItems = [
     { id: 'study', path: '/study', label: 'Học', icon: <BrainCircuit size={20} /> },
     { id: 'library', path: '/library', label: 'Thư viện', icon: <Library size={20} /> },
+    {
+      id: 'progress',
+      path: '/progress',
+      label: 'Tiến độ',
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <path d="M2 10h4v8H2zm6-5h4v13H8zm6-4h4v17h-4z" />
+        </svg>
+      ),
+    },
+    { id: 'ai', path: '/ai', label: 'Học với AI', icon: <b aria-hidden="true">AI</b> },
     { id: 'settings', path: '/settings', label: 'Cài đặt', icon: <SettingsIcon size={20} /> },
   ];
 
@@ -100,6 +150,20 @@ function App() {
     return <AppSkeleton />;
   }
 
+  if (fatal)
+    return (
+      <main className="learn">
+        <p role="alert">{error}</p>
+        {[
+          ['original', 'Dữ liệu cũ'],
+          ['daily', 'Bản sao hằng ngày'],
+        ].map(([key, label]) => (
+          <button key={key} onClick={() => restore(key).catch((e) => alert(e.message))}>
+            {label}
+          </button>
+        ))}
+      </main>
+    );
   return (
     <>
       <header className="app-header">
@@ -125,26 +189,28 @@ function App() {
         </nav>
       </header>
 
+      {error && (
+        <p role="alert" className="storage-warning">
+          {error}
+        </p>
+      )}
       <main className="main-container">
         <Routes>
+          <Route path="/progress" element={<Dashboard app={app} />} />
+          <Route
+            path="/ai"
+            element={
+              <Suspense fallback={<TabFallback />}>
+                <Workshop app={app} key={location.key} initial={location.state} />
+              </Suspense>
+            }
+          />
           <Route path="/" element={<Navigate to="/study" replace />} />
           <Route
             path="/study"
             element={
               <div className="tab-panel tab-panel-active">
-                <StudySession
-                  words={words}
-                  settings={settings}
-                  topics={topics}
-                  folders={folders}
-                  onUpdateWord={updateWord}
-                  onDeleteWord={deleteWord}
-                  recordReview={recordReview}
-                  undoRecordReview={undoRecordReview}
-                  streak={streak}
-                  reviewHistory={reviewHistory}
-                  isActive={!showSuggestions}
-                />
+                <StudySession app={app} isActive={!showSuggestions} />
               </div>
             }
           />
@@ -154,6 +220,7 @@ function App() {
               <div className="tab-panel tab-panel-active">
                 <Suspense fallback={<TabFallback />}>
                   <WordList
+                    app={app}
                     onSuggest={setSuggestion}
                     words={words}
                     settings={settings}
@@ -182,11 +249,11 @@ function App() {
               <div className="tab-panel tab-panel-active">
                 <Suspense fallback={<TabFallback />}>
                   <Settings
+                    restore={restore}
                     words={words}
                     settings={settings}
                     updateSettings={updateSettings}
-                    importData={importData}
-                    importSnapshot={importSnapshot}
+
                     clearAllWords={clearAllWords}
                   />
                 </Suspense>

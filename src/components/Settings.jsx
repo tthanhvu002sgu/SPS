@@ -1,21 +1,10 @@
 import React from 'react';
 import { Settings as SettingsIcon, Save, RotateCcw, Trash2, Palette, BookOpen } from 'lucide-react';
-import { STORAGE_KEYS, safeGetItem } from '../utils/storage';
 
-const Settings = ({
-  words,
-  settings,
-  updateSettings,
-  importData,
-  importSnapshot,
-  clearAllWords,
-}) => {
+const Settings = ({ words, settings, updateSettings, restore, clearAllWords }) => {
   const [localSettings, setLocalSettings] = React.useState(settings);
   const [saved, setSaved] = React.useState(false);
   const [dataMessage, setDataMessage] = React.useState('');
-  React.useEffect(() => {
-    setLocalSettings(settings);
-  }, [settings]);
 
   const handleDeleteAll = () => {
     if (words.length === 0) {
@@ -24,7 +13,7 @@ const Settings = ({
     }
     const confirmDelete = window.confirm(
       `CẢNH BÁO: Xóa toàn bộ ${words.length} từ vựng?\n\n` +
-        'Bạn vẫn có thể khôi phục từ bản sao lưu tự động hoặc file JSON đã export.'
+        'Bạn vẫn có thể khôi phục từ bản sao lưu tự động hoặc file JSON đã export.',
     );
     if (confirmDelete) {
       clearAllWords();
@@ -42,9 +31,13 @@ const Settings = ({
       setVoices(enVoices.length > 0 ? enVoices : allVoices);
     };
 
+    if (!window.speechSynthesis) return;
     fetchVoices();
     if (window.speechSynthesis.onvoiceschanged !== undefined) {
       window.speechSynthesis.onvoiceschanged = fetchVoices;
+      return () => {
+        window.speechSynthesis.onvoiceschanged = null;
+      };
     }
   }, []);
 
@@ -58,41 +51,9 @@ const Settings = ({
   };
 
   const handleSave = () => {
-    updateSettings(localSettings);
+    updateSettings({ ...localSettings, upgraded: false });
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
-  };
-
-
-
-  const handleRestoreAutoBackup = () => {
-    const fullStr = safeGetItem(STORAGE_KEYS.FULL_BACKUP);
-    const backupStr = fullStr || safeGetItem(STORAGE_KEYS.LEGACY_BACKUP);
-    if (!backupStr) {
-      alert('Không tìm thấy bản sao lưu tự động.');
-      return;
-    }
-    try {
-      const backupData = JSON.parse(backupStr);
-      const count = Array.isArray(backupData)
-        ? backupData.length
-        : backupData?.words?.length || 0;
-      if (
-        window.confirm(
-          `Khôi phục ${count} từ từ bản sao lưu tự động? Sẽ ghi đè dữ liệu hiện tại.`
-        )
-      ) {
-        if (importSnapshot) {
-          importSnapshot(backupData, 'replace');
-        } else if (Array.isArray(backupData)) {
-          importData(backupData);
-        }
-        setDataMessage('Đã khôi phục từ bản sao lưu tự động.');
-        setTimeout(() => setDataMessage(''), 3000);
-      }
-    } catch {
-      alert('Bản sao lưu bị hỏng.');
-    }
   };
 
   return (
@@ -121,45 +82,73 @@ const Settings = ({
         </h2>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}>
-              Giới hạn ôn mỗi ngày
-            </label>
-            <p className="text-muted" style={{ fontSize: '0.8rem', marginBottom: '0.5rem' }}>
-              Số từ tối đa ôn theo SRS trong một ngày.
-            </p>
-            <input
-              type="number"
-              name="dailyLimit"
-              className="input-field"
-              value={localSettings.dailyLimit}
-              onChange={handleChange}
-              min="1"
-              max="1000"
-            />
+          {settings.upgraded && (
+            <p>Hạn mức cũ được chia thành từ mới và thẻ ôn. Bạn có thể chỉnh lại bên dưới.</p>
+          )}
+          <div className="learn-fields">
+            {Object.entries({
+              newLimit: 'Từ mới mỗi ngày',
+              reviewLimit: 'Thẻ ôn mỗi ngày',
+              sessionSize: 'Số thẻ mỗi phiên',
+              minutes: 'Phút mỗi ngày (0 để tắt)',
+            }).map(([name, label]) => (
+              <label key={name}>
+                {label}
+                <input
+                  type="number"
+                  name={name}
+                  className="input-field"
+                  value={localSettings[name]}
+                  min={name === 'sessionSize' ? 1 : 0}
+                  onChange={handleChange}
+                />
+              </label>
+            ))}
           </div>
+          {!localSettings.newLimit && localSettings.reviewLimit === 1 && (
+            <p>Khi không có thẻ đến hạn, có thể học một từ mới.</p>
+          )}
+          <label>
+            <input
+              type="checkbox"
+              name="reduceNew"
+              checked={localSettings.reduceNew}
+              onChange={handleChange}
+            />{' '}
+            Tạm dừng từ mới khi nợ ôn vượt hạn mức còn lại
+          </label>
+          <label>
+            Mục tiêu ghi nhớ FSRS
+            <select
+              className="input-field"
+              name="retention"
+              value={localSettings.retention}
+              onChange={(e) => setLocalSettings({ ...localSettings, retention: Number(e.target.value) })}
+            >
+              {[80, 85, 90, 95].map((n) => (
+                <option key={n} value={n / 100}>
+                  {n}%
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-muted">
+            Mục tiêu cao hơn thường cần ôn nhiều hơn. Thay đổi áp dụng từ lần chấm tiếp theo.
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              name="saveErrors"
+              checked={localSettings.saveErrors}
+              onChange={handleChange}
+            />{' '}
+            Lưu câu trả lời sai trên máy và trong JSON để chọn phân tích với AI
+          </label>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}>
-              Hệ số khoảng cách
-            </label>
-            <p className="text-muted" style={{ fontSize: '0.8rem', marginBottom: '0.5rem' }}>
-              Cao hơn = giãn cách ôn nhanh hơn (mặc định: 1).
-            </p>
-            <input
-              type="number"
-              name="intervalMultiplier"
-              className="input-field"
-              value={localSettings.intervalMultiplier}
-              onChange={handleChange}
-              min="0.1"
-              max="5"
-              step="0.1"
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}>
+            <label
+              style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}
+            >
               Giọng phát âm
             </label>
             <p className="text-muted" style={{ fontSize: '0.8rem', marginBottom: '0.5rem' }}>
@@ -254,7 +243,9 @@ const Settings = ({
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}>
+            <label
+              style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}
+            >
               Gemini API Key
             </label>
             <p className="text-muted" style={{ fontSize: '0.8rem', marginBottom: '0.5rem' }}>
@@ -281,7 +272,9 @@ const Settings = ({
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}>
+            <label
+              style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.9rem' }}
+            >
               Mô hình Gemini
             </label>
             <p className="text-muted" style={{ fontSize: '0.8rem', marginBottom: '0.5rem' }}>
@@ -340,9 +333,8 @@ const Settings = ({
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-
           <button
-            onClick={handleRestoreAutoBackup}
+            onClick={() => restore('daily').catch((e) => alert(e.message))}
             className="btn btn-outline"
             style={{
               justifyContent: 'center',
@@ -353,6 +345,12 @@ const Settings = ({
             <RotateCcw size={16} /> Khôi phục bản tự động
           </button>
 
+          <button
+            className="btn btn-outline"
+            onClick={() => restore('original').catch((e) => alert(e.message))}
+          >
+            Mở lại dữ liệu trước nâng cấp
+          </button>
           <button
             onClick={handleDeleteAll}
             className="btn btn-outline"

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import {v4 as generateFolderId} from 'uuid';
+import { useState } from 'react';
 import { X, Plus, Edit2, Trash2, Folder, Save, AlertCircle } from 'lucide-react';
 
 const FolderManagerModal = ({ words = [], folders = [], addFolder, updateFolder, deleteFolder, availableTags = [], onClose, activeFolderId, setActiveFolderId }) => {
@@ -8,12 +9,7 @@ const FolderManagerModal = ({ words = [], folders = [], addFolder, updateFolder,
   const [customTagInput, setCustomTagInput] = useState('');
   const [error, setError] = useState('');
 
-  const generateFolderId = () => {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-      return crypto.randomUUID();
-    }
-    return 'folder_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
-  };
+
 
   const getFolderWordCount = (folder) => {
     if (folder.isDefault) return words.length;
@@ -315,4 +311,3 @@ const FolderManagerModal = ({ words = [], folders = [], addFolder, updateFolder,
 };
 
 export default FolderManagerModal;
-

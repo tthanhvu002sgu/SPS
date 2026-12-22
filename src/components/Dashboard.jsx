@@ -1,173 +1,187 @@
-import React, { useState } from 'react';
-import { Flame } from 'lucide-react';
+import { useState } from 'react';
+import { matches } from '../utils/session';
+import { localDay, calibrate } from '../utils/srs';
+import { report, performanceBySkill, byWord } from '../utils/reports';
+import WordProgress from './WordProgress';
 
-const Dashboard = ({ words = [], streak = 0, reviewHistory = {}, compact = false }) => {
-  const [hoveredIndex, setHoveredIndex] = useState(null);
+const ratio = ({ correct, total }) =>
+  total ? Math.round((correct / total) * 100) + '% · ' + correct + '/' + total : 'Chưa đủ dữ liệu';
 
-  // Compute vocabulary stats
-  const masteredCount = words.filter(w => w.repetition >= 3).length;
-  const unstartedCount = words.filter(w => w.repetition === 0).length;
-
-  // Helper to get start of current week (Sunday)
-  const getStartOfWeek = (d) => {
-    const date = new Date(d);
-    const day = date.getDay(); // 0 = Sunday, 1 = Monday, ...
-    const diff = date.getDate() - day;
-    const sunday = new Date(date.setDate(diff));
-    sunday.setHours(0, 0, 0, 0);
-    return sunday;
-  };
-
-  const startOfWeek = getStartOfWeek(new Date());
-
-  // Helper to format date as YYYY-MM-DD
-  const formatDateStr = (d) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-
-  const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-  const todayStr = formatDateStr(new Date());
-
-  // Generate 7 days of the current week with their stats
-  const chartData = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(startOfWeek);
-    d.setDate(startOfWeek.getDate() + i);
-    const dateStr = formatDateStr(d);
-    const data = reviewHistory[dateStr] || { total: 0, correct: 0 };
-    const accuracy = data.total > 0 ? Math.round((data.correct / data.total) * 100) : 0;
-    
-    return {
-      dayName: dayNames[i],
-      dateStr,
-      total: data.total,
-      correct: data.correct,
-      accuracy,
-      isToday: todayStr === dateStr
-    };
-  });
-
-  // Calculate current active day (hovered day, fallback to today)
-  const today = new Date();
-  const todayIndex = today.getDay(); // 0 = Sunday, 1 = Monday, ...
-  const activeIndex = hoveredIndex !== null ? hoveredIndex : todayIndex;
-  const activeData = chartData[activeIndex];
-
+export function Filters({ app, filters, setFilters }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: '0.6rem', flexShrink: 0 }}>
-      {/* Top Row: 3 Stat Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
-        {/* Streak Card */}
-        <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.85rem 0.5rem', textAlign: 'center', borderRadius: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.2rem' }}>
-            <Flame size={20} color="#f97316" fill="#f97316" style={{ filter: 'drop-shadow(0 0 6px rgba(249, 115, 22, 0.5))' }} />
-            <span style={{ fontSize: '1.4rem', fontWeight: '800', color: '#f97316', lineHeight: 1 }}>{streak}</span>
-          </div>
-          <span className="text-muted" style={{ fontSize: '0.72rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Streak</span>
-        </div>
-
-        {/* Thành thạo Card */}
-        <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.85rem 0.5rem', textAlign: 'center', borderRadius: '16px' }}>
-          <span style={{ fontSize: '1.4rem', fontWeight: '800', color: 'var(--accent-secondary)', marginBottom: '0.2rem', lineHeight: 1, textShadow: '0 0 10px rgba(139, 92, 246, 0.4)' }}>{masteredCount}</span>
-          <span className="text-muted" style={{ fontSize: '0.72rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Thành thạo</span>
-        </div>
-
-        {/* Chưa học Card */}
-        <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.85rem 0.5rem', textAlign: 'center', borderRadius: '16px' }}>
-          <span style={{ fontSize: '1.4rem', fontWeight: '800', color: 'var(--accent-secondary)', marginBottom: '0.2rem', lineHeight: 1, textShadow: '0 0 10px rgba(139, 92, 246, 0.4)' }}>{unstartedCount}</span>
-          <span className="text-muted" style={{ fontSize: '0.72rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Chưa học</span>
-        </div>
-      </div>
-
-      {/* Bottom Card: Accuracy 7 ngày Chart */}
-      <div className="glass-panel" style={{ padding: '1rem', borderRadius: '16px', display: 'flex', flexDirection: 'column' }}>
-        {/* Chart Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.85rem' }}>
-          <h3 style={{ fontSize: '0.9rem', fontWeight: '700', color: 'var(--text-main)', margin: 0, textTransform: 'none', letterSpacing: 'normal' }}>
-            Accuracy 7 ngày
-          </h3>
-          <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', height: '2.2rem', justifyContent: 'center' }}>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '500' }}>
-              {activeData.total} reviews
-            </span>
-            <span style={{ fontSize: '1rem', fontWeight: '800', color: 'var(--accent-secondary)', textShadow: '0 0 8px rgba(139, 92, 246, 0.3)' }}>
-              {activeData.accuracy}%
-            </span>
-          </div>
-        </div>
-
-        {/* Bar Chart Area */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', height: '80px', padding: '0 0.25rem' }}>
-          {chartData.map((day, idx) => {
-            const isActive = idx === activeIndex;
-            const isHovered = idx === hoveredIndex;
-
-            return (
-              <div
-                key={day.dayName}
-                onMouseEnter={() => setHoveredIndex(idx)}
-                onMouseLeave={() => setHoveredIndex(null)}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  flex: 1,
-                  cursor: 'pointer',
-                  transform: isHovered ? 'scale(1.05)' : 'none',
-                  transition: 'transform 0.2s ease'
-                }}
-              >
-                {/* Bar Track Container */}
-                <div style={{
-                  position: 'relative',
-                  width: '28px',
-                  height: '52px',
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  borderRadius: '5px',
-                  overflow: 'hidden',
-                  marginBottom: '0.4rem',
-                  border: day.isToday 
-                    ? '1.5px solid rgba(139, 92, 246, 0.4)' 
-                    : isHovered 
-                      ? '1px solid rgba(255, 255, 255, 0.15)' 
-                      : '1px solid transparent',
-                  boxShadow: day.isToday ? '0 0 8px rgba(139, 92, 246, 0.15)' : 'none',
-                  transition: 'border-color 0.2s ease, box-shadow 0.2s ease'
-                }}>
-                  {/* Actual Filled Bar */}
-                  <div style={{
-                    position: 'absolute',
-                    bottom: 0,
-                    left: 0,
-                    width: '100%',
-                    height: `${day.total > 0 ? Math.max(8, day.accuracy) : 4}%`,
-                    background: day.total > 0
-                      ? 'linear-gradient(to top, var(--accent-secondary), #a78bfa)'
-                      : 'rgba(255, 255, 255, 0.08)',
-                    borderRadius: '4px',
-                    boxShadow: day.total > 0 && isActive ? '0 0 10px rgba(139, 92, 246, 0.5)' : 'none',
-                    transition: 'height 0.6s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease'
-                  }} />
-                </div>
-
-                {/* Day Label */}
-                <span style={{
-                  fontSize: '0.72rem',
-                  fontWeight: isActive ? '700' : '500',
-                  color: isActive ? 'var(--accent-secondary)' : 'var(--text-muted)',
-                  transition: 'color 0.2s ease'
-                }}>
-                  {day.dayName}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+    <div className="learn-fields">
+      <label>
+        Thư mục
+        <select
+          value={filters.folder?.id || 'default'}
+          onChange={(e) =>
+            setFilters({ ...filters, folder: app.folders.find((f) => f.id === e.target.value) })
+          }
+        >
+          {app.folders.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.isDefault ? 'Tất cả' : f.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Chủ đề
+        <select value={filters.tag || ''} onChange={(e) => setFilters({ ...filters, tag: e.target.value })}>
+          <option value="">Tất cả</option>
+          {app.topics.map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      </label>
     </div>
   );
-};
-
-export default Dashboard;
+}
+export default function Dashboard({ app }) {
+  const [filters, setFilters] = useState({});
+  const [mode, setMode] = useState('scheduled');
+  const visible = app.words.filter((w) => matches(w, filters.folder, filters.tag));
+  const cards = byWord(app.cards);
+  const stats = report(app.profile, app.now, visible);
+  const model = calibrate(app.events);
+  const activity = new Map(Object.entries(app.reviewHistory).map(([day, h]) => [day, { ...h, free: 0 }]));
+  for (const e of app.events) {
+    const row = activity.get(e.day) || { total: 0, correct: 0, free: 0 };
+    if (e.mode === 'free') row.free++;
+    else {
+      row.total++;
+      row.correct += Number(e.correct);
+    }
+    activity.set(e.day, row);
+  }
+  const max = Math.max(1, ...stats.forecast.map((f) => f.due));
+  return (
+    <div className="learn learn-scroll">
+      <div className="learn-row">
+        <h1>Tiến độ</h1>
+        <strong>Chuỗi {app.streak} ngày</strong>
+      </div>
+      <Filters {...{ app, filters, setFilters }} />
+      <section>
+        <h2>
+          {visible.length} từ · {stats.due} thẻ cần ôn
+        </h2>
+        <div className="metrics">
+          {Object.entries(stats.states).map(([label, n]) => (
+            <div key={label}>
+              <strong>{n}</strong>
+              {label}
+            </div>
+          ))}
+        </div>
+        <p>{stats.mature} từ lần đầu đạt Nhớ lâu trong tháng này.</p>
+      </section>
+      <section>
+        <h2>Lịch ôn 7 ngày</h2>
+        <p>Nợ cũ {stats.debt} thẻ. Dự báo sẽ thay đổi sau khi học.</p>
+        <div className="forecast">
+          {stats.forecast.map((f) => (
+            <div key={f.day}>
+              <strong>{f.due}</strong>
+              <span style={{ height: Math.max(2, (60 * f.due) / max) }} />
+              {f.day === localDay(app.now) ? 'Nay' : f.day.slice(8) + '/' + f.day.slice(5, 7)}
+              <small>{f.limit}</small>
+              <b>{f.overflow ? '+' + f.overflow : '–'}</b>
+            </div>
+          ))}
+        </div>
+        <small>
+          Từ trên xuống · Số thẻ đến hạn, ngày, hạn mức ôn còn lại và số vượt mức (gồm nợ cũ hôm nay).
+        </small>
+      </section>
+      <div className="learn-grid">
+        <section>
+          <h2>Tỷ lệ nhớ độc lập</h2>
+          <small>Lượt kiểm tra đầu ngày, theo số ngày tròn kể từ lượt ôn trước.</small>
+          {stats.retention.map((r) => (
+            <div key={r.label} className="learn-row">
+              {r.label}
+              <strong>{ratio(r)}</strong>
+            </div>
+          ))}
+          <small>
+            FSRS {model.decay ? 'cá nhân hóa' : 'mặc định'} · {model.samples} lượt có dữ liệu dự báo{' '}
+            {model.loss != null
+              ? ' · Sai số kiểm tra ' + model.baseline.toFixed(4) + ' → ' + model.loss.toFixed(4)
+              : ''}
+          </small>
+        </section>
+        <section>
+          <h2>Kỹ năng</h2>
+          <select aria-label="Chế độ học" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="scheduled">Theo lịch</option>
+            <option value="skill">Bổ trợ</option>
+            <option value="free">Tự do</option>
+          </select>
+          <table>
+            <thead>
+              <tr>
+                <th>Kỹ năng</th>
+                <th>Tự chấm</th>
+                <th>Tự động</th>
+              </tr>
+            </thead>
+            <tbody>
+              {performanceBySkill(stats.events.filter((e) => e.mode === mode)).map((r) => (
+                <tr key={r.label}>
+                  <td>{r.label}</td>
+                  {r.results.map((v, i) => (
+                    <td key={i}>{ratio(v)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+      <details>
+        <summary>Hoạt động toàn thư viện theo ngày</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Ngày</th>
+              <th>Đúng / lượt học</th>
+              <th>Luyện tự do</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...activity.keys()]
+              .sort()
+              .reverse()
+              .map((day) => {
+                const row = activity.get(day);
+                return (
+                  <tr key={day}>
+                    <td>{day}</td>
+                    <td>
+                      {row.correct || 0}/{row.total}
+                    </td>
+                    <td>{row.free}</td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+      </details>
+      <section>
+        <div className="learn-row">
+          <h2>{stats.hard.length} từ khó nhớ</h2>
+          {!!stats.hard.length && (
+            <button onClick={() => app.launch({ ...filters, hard: true, free: true })}>Luyện từ khó</button>
+          )}
+        </div>
+        {stats.hard.map((word) => (
+          <div key={word.id}>
+            <strong>{word.word}</strong> · {word.viMeaning}
+            <WordProgress app={app} word={word} cards={cards.get(word.id)} />
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}

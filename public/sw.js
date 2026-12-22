@@ -1,6 +1,6 @@
 /* SpacedRep minimal service worker — cache shell for offline reopen */
-const CACHE = 'spacedrep-v1';
-const PRECACHE = ['./', './index.html', './logo.svg', './manifest.webmanifest'];
+const CACHE = 'spacedrep-v3';
+const PRECACHE = ['./', './index.html', './logo.svg', './manifest.webmanifest', /* assets */];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -11,7 +11,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith("spacedrep-") && k !== CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE).then((c) => c.put(request, copy));
           return res;
         })
-        .catch(() => caches.match(request).then((r) => r || caches.match('./index.html')))
+        .catch(() => caches.match(request, {cacheName:CACHE, ignoreVary:true}).then((r) => r || caches.match('./index.html')))
     );
     return;
   }
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(request).then(
+      caches.match(request, {cacheName:CACHE, ignoreVary:true}).then(
         (cached) =>
           cached ||
           fetch(request).then((res) => {
