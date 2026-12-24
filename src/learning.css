@@ -21,7 +21,7 @@
 }
 .learn h1,
 .learn h2,
-.learn .flash-face span,
+.memory-score strong,
 .metrics strong {
   font-family: 'Times New Roman', serif;
   letter-spacing: -0.025em;
@@ -243,18 +243,89 @@
 .question h2 {
   font-size: clamp(2rem, 4.7vw, 3rem);
 }
-.learn .flash-face {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 1.3rem;
-  min-height: 26dvh;
-  width: 100%;
-  border: 0;
+.question form {
+  width: min(100%, 34rem);
+  margin-inline: auto;
 }
-.learn .flash-face span {
-  font-size: clamp(2.1rem, 6vw, 3.6rem);
+.question .confidence {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+}
+.confidence legend {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  margin: auto;
+}
+.learn .confidence button {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.45rem;
+}
+.learn .confidence button[aria-pressed='true'] {
+  color: var(--pastel-green-text);
+  background: var(--pastel-green-bg);
+  border-color: currentColor;
+}
+.memory-scores {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+  padding-block: 1.25rem;
+}
+.memory-score {
+  text-align: center;
+  font-size: clamp(0.76rem, 2vw, 0.94rem);
+}
+.memory-score + .memory-score {
+  border-left: 1px solid var(--line);
+}
+.memory-score strong {
+  display: block;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  color: var(--pastel-green-text);
+  margin-block: 0.28rem;
+}
+.memory-breakdown {
+  display: grid;
+  gap: 0.75rem;
+}
+.memory-rate {
+  display: grid;
+  grid-template-columns: 10rem 1fr 3rem 7rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+.memory-rate b,
+.memory-rate small {
+  text-align: right;
+}
+.memory-rate progress {
+  width: 100%;
+  min-width: 0;
+  height: 0.55rem;
+  accent-color: var(--pastel-green-text);
+}
+.memory-pair h3 {
+  font:
+    500 1.3rem 'Times New Roman',
+    serif;
+  margin-bottom: 0.4rem;
+}
+.recall-milestone {
+  background: var(--pastel-green-bg);
+  color: var(--pastel-green-text);
+  padding: 0.85rem 1rem;
+  border-radius: 6px;
+}
+.test-result {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+.test-result p {
+  margin-block: 0.4rem;
 }
 .learn .diff {
   font-size: 1.4rem;
@@ -289,6 +360,43 @@
   font-size: 0.8rem;
 }
 @media (max-width: 730px) {
+  .learn .question > * + *,
+  .learn .question form > * + * {
+    margin-top: 0.65rem;
+  }
+  .learn .question .learn-actions button {
+    min-width: 0;
+  }
+  .learn .question .confidence button {
+    font-size: 0.75rem;
+    padding: 0.25rem;
+  }
+  .question p {
+    font-size: 0.85rem;
+  }
+  .active-study .learn-row > span {
+    font-size: 0.8rem;
+  }
+  .active-study .learn-row button {
+    font-size: 0.8rem;
+  }
+  .learn .question form .learn-actions {
+    gap: 0.45rem;
+  }
+  .learn .question form .learn-actions button {
+    font-size: 0.83rem;
+  }
+  .memory-rate {
+    grid-template-columns: 1fr auto;
+    gap: 0.2rem 0.8rem;
+    font-size: 0.84rem;
+  }
+  .memory-rate progress {
+    grid-row: 2;
+  }
+  .memory-score small {
+    font-size: 0.73rem;
+  }
   .learn-grid {
     grid-template-columns: minmax(0, 1fr);
   }

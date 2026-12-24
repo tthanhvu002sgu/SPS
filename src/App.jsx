@@ -3,7 +3,7 @@ import { format } from 'date-fns';
 import { STORAGE_KEYS, safeGetItem, safeSetItem } from './utils/storage';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { v4 as uuid } from 'uuid';
-import { plan, start } from './utils/session';
+import { closeSession, plan, start } from './utils/session';
 import Dashboard from './components/Dashboard';
 import './learning.css';
 import { useVocab } from './hooks/useVocab';
@@ -75,6 +75,7 @@ function App() {
   const navigate = useNavigate();
   const currentPath = location.pathname;
   const activeTab = currentPath.substring(1) || 'study';
+  const testing = session?.test && session.queue.length > 0;
   const [day, setDay] = useState(localDay);
   const [seenDay, setSeenDay] = useState(() => safeGetItem(STORAGE_KEYS.SUGGESTIONS_DAY));
   const [suggestion, setSuggestion] = useState(null);
@@ -111,7 +112,7 @@ function App() {
     )
       return;
     change((p) => ({
-      ...p,
+      ...closeSession(p),
       session: {
         ...start(
           items,
@@ -174,7 +175,7 @@ function App() {
           <span className="app-title-text">SpacedRep</span>
         </div>
 
-        <nav className="app-nav app-nav-desktop" aria-label="Điều hướng chính">
+        {testing ? <strong>Kiểm tra trí nhớ</strong> : <nav className="app-nav app-nav-desktop" aria-label="Điều hướng chính">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -186,7 +187,7 @@ function App() {
               <span className="nav-label">{item.label}</span>
             </button>
           ))}
-        </nav>
+        </nav>}
       </header>
 
       {error && (
@@ -195,7 +196,7 @@ function App() {
         </p>
       )}
       <main className="main-container">
-        <Routes>
+        {testing && currentPath !== '/study' ? <Navigate to="/study" replace /> : <Routes>
           <Route path="/progress" element={<Dashboard app={app} />} />
           <Route
             path="/ai"
@@ -260,7 +261,7 @@ function App() {
               </div>
             }
           />
-        </Routes>
+        </Routes>}
       </main>
 
       {showSuggestions && (
@@ -274,7 +275,7 @@ function App() {
         />
       )}
 
-      <nav className="app-nav-mobile" aria-label="Điều hướng di động">
+      {!testing && <nav className="app-nav-mobile" aria-label="Điều hướng di động">
         {navItems.map((item) => (
           <button
             key={item.id}
@@ -286,7 +287,7 @@ function App() {
             <span>{item.label}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
     </>
   );
 }

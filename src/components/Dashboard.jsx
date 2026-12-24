@@ -3,6 +3,7 @@ import { matches } from '../utils/session';
 import { localDay, calibrate } from '../utils/srs';
 import { report, performanceBySkill, byWord } from '../utils/reports';
 import WordProgress from './WordProgress';
+import MemoryDashboard from './MemoryDashboard';
 
 const ratio = ({ correct, total }) =>
   total ? Math.round((correct / total) * 100) + '% · ' + correct + '/' + total : 'Chưa đủ dữ liệu';
@@ -47,7 +48,8 @@ export default function Dashboard({ app }) {
   const activity = new Map(Object.entries(app.reviewHistory).map(([day, h]) => [day, { ...h, free: 0 }]));
   for (const e of app.events) {
     const row = activity.get(e.day) || { total: 0, correct: 0, free: 0 };
-    if (e.mode === 'free') row.free++;
+    if (e.mode === 'test') row.test = (row.test || 0) + 1;
+    else if (e.mode === 'free') row.free++;
     else {
       row.total++;
       row.correct += Number(e.correct);
@@ -62,6 +64,7 @@ export default function Dashboard({ app }) {
         <strong>Chuỗi {app.streak} ngày</strong>
       </div>
       <Filters {...{ app, filters, setFilters }} />
+      <MemoryDashboard {...{ app, stats, visible, filters }} />
       <section>
         <h2>
           {visible.length} từ · {stats.due} thẻ cần ôn
@@ -96,8 +99,8 @@ export default function Dashboard({ app }) {
       </section>
       <div className="learn-grid">
         <section>
-          <h2>Tỷ lệ nhớ độc lập</h2>
-          <small>Lượt kiểm tra đầu ngày, theo số ngày tròn kể từ lượt ôn trước.</small>
+          <h2>Nhớ đúng khi ôn theo lịch</h2>
+          <small>Lượt đầu ngày, theo số ngày tròn từ lần trả lời trước của từ. Dữ liệu cũ dùng lần ôn trước của thẻ.</small>
           {stats.retention.map((r) => (
             <div key={r.label} className="learn-row">
               {r.label}
@@ -117,6 +120,7 @@ export default function Dashboard({ app }) {
             <option value="scheduled">Theo lịch</option>
             <option value="skill">Bổ trợ</option>
             <option value="free">Tự do</option>
+            <option value="test">Kiểm tra tuần</option>
           </select>
           <table>
             <thead>
@@ -147,6 +151,7 @@ export default function Dashboard({ app }) {
               <th>Ngày</th>
               <th>Đúng / lượt học</th>
               <th>Luyện tự do</th>
+              <th>Kiểm tra</th>
             </tr>
           </thead>
           <tbody>
@@ -162,6 +167,7 @@ export default function Dashboard({ app }) {
                       {row.correct || 0}/{row.total}
                     </td>
                     <td>{row.free}</td>
+                    <td>{row.test || 0}</td>
                   </tr>
                 );
               })}

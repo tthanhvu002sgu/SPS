@@ -10,7 +10,7 @@ import {
   calibrate,
 } from './srs.js';
 import { normalize } from './profile.js';
-import { question, skillFor } from './exercises.js';
+import { checkAnswer, question, skillFor } from './exercises.js';
 
 export const groups = {
   retry: 'Học lại',
@@ -80,6 +80,7 @@ export function plan(
     lastPractice = new Map();
   const savedPhrases = new Set(p.cards.filter((c) => c.phrase).map((c) => c.wordId));
   for (const e of p.events) {
+    if (e.mode === 'test') continue;
     if (e.mode === 'free') {
       lastPractice.set(e.wordId, e.time);
       continue;
@@ -166,6 +167,7 @@ export function plan(
 export function start(queue, id, settings) {
   return {
     id,
+    test: queue[0]?.mode === 'test',
     queue,
     total: queue.length,
     done: [],
@@ -185,6 +187,7 @@ export function currentQuestion(p) {
   const item = p.session.queue[0];
   const word = p.words.find((w) => w.id === item.wordId);
   const card = p.cards.find((c) => c.cardId === item.cardId);
+  if (item.mode === 'test') return { q: item.question, word, card, item };
   const easier = p.session.errors[item.cardId] >= 2 && !card.phrase && item.mode === 'scheduled';
   const q = question(
     word,
@@ -192,9 +195,32 @@ export function currentQuestion(p) {
     p.events,
     easier ? (card.direction === 'vi' ? 'reverse' : 'front') : item.format,
     item.sentence,
+    p.materials,
   );
   return { q, word, card, item };
 }
+// Remember an abandoned new prompt without inventing an answer.
+export function closeSession(p) {
+  if (!p.session) return p;
+  let words = p.words;
+  if (!p.session.feedback && p.session.queue.length) {
+    const { word, q } = currentQuestion(p);
+    if (q.novel)
+      words = words.map((w) =>
+        w.id === word.id ? { ...w, seenContexts: [...(w.seenContexts || []), q.contextKey] } : w,
+      );
+  }
+  return { ...p, words, session: null };
+}
+
+function lastExposure(p, wordId) {
+  let last = null;
+  for (const item of p.cards)
+    if (item.wordId === wordId && item.last != null) last = Math.max(last ?? 0, item.last);
+  for (const e of p.events) if (e.wordId === wordId) last = Math.max(last ?? 0, e.time);
+  return last;
+}
+
 export function answer(p, action, now) {
   const s = p.session;
   if (
@@ -215,7 +241,21 @@ export function answer(p, action, now) {
   const word = p.words.find((w) => w.id === card.wordId);
   const mode = sentence && item.mode !== 'free' ? 'skill' : item.mode;
   const scheduled = mode === 'scheduled';
-  const grade = action.revealed ? 'Again' : action.grade;
+  const test = mode === 'test';
+  if (test) {
+    if (action.hinted || action.revealed || action.format !== 'cloze') return p;
+    action = {
+      ...action,
+      method: 'auto',
+      expected: item.question.answer,
+      grade: checkAnswer(item.question, word, action.input) ? 'Good' : 'Again',
+      contextKey: item.question.contextKey,
+      novel: true,
+    };
+  }
+  const grade = action.revealed || action.recognized ? 'Again' : action.grade;
+  const last = lastExposure(p, word.id);
+  const assisted = !!(action.hinted || s.recall?.hint);
   const day = localDay(now),
     first = !p.events.some((e) => e.cardId === card.cardId && e.mode === 'scheduled' && e.day === day);
   const retry = !!(item.retry || (scheduled && card.pending));
@@ -243,15 +283,30 @@ export function answer(p, action, now) {
     day,
     mode,
     direction:
-      mode !== 'scheduled' && ['type', 'cloze', 'reverse'].includes(action.format) ? 'vi' : card.direction,
+      mode !== 'scheduled' && ['type', 'cloze', 'reverse'].includes(action.format)
+        ? 'vi'
+        : card.direction,
     format: action.format,
     skill: skillFor[action.format],
     grade,
     method: action.method,
     correct: grade !== 'Again',
-    hinted: !!(action.hinted || action.revealed),
-    independent: grade !== 'Again' && !action.hinted,
-    reason: action.revealed ? 'Đã xem đáp án' : undefined,
+    hinted: assisted || !!action.revealed,
+    hintAvailable: action.hintAvailable,
+    usedHint: assisted,
+    revealed: !!action.revealed,
+    independent: grade !== 'Again' && !assisted,
+    reason: action.recognized ? 'Chỉ thấy quen' : action.revealed ? 'Đã xem đáp án' : undefined,
+    recognized: !!action.recognized,
+    confidence: !assisted && !action.revealed ? action.confidence : undefined,
+    responseMs: action.responseMs,
+    exposureGap: last == null ? null : Math.max(0, now - last),
+    ...(action.contextKey && { contextKey: action.contextKey, novel: !!action.novel }),
+    ...(test && {
+      prompt: item.question.prompt,
+      expected: item.question.answer,
+      testEnd: s.queue.length === 1,
+    }),
     first,
     retry,
     charge: scheduled && first ? (card.direction === 'en' && !card.state ? 'new' : 'review') : null,
@@ -272,10 +327,15 @@ export function answer(p, action, now) {
   const before = { ...s, undo: null };
   const session = {
     ...before,
+    recall: null,
     attempts: s.attempts + 1,
     undo: { eventId: event.eventId, card, created: created?.cardId, before },
   };
-  if (sentence) {
+  if (test) {
+    session.undo = null;
+    session.queue = s.queue.slice(1);
+    session.done = [...s.done, item.cardId];
+  } else if (sentence) {
     session.sentences = s.sentences.slice(1);
     session.answered = [...s.answered, word.id];
   } else {
@@ -310,6 +370,7 @@ export function answer(p, action, now) {
         wordId: word.id,
         cardId: card.cardId,
         correct: event.correct,
+        hinted: event.hinted,
         reason: event.reason,
         explanation: item.explanation,
         expected: action.expected,

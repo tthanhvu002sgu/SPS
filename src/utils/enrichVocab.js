@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { cloze, contextKey } from './exercises.js';
 
 const STOPWORDS = new Set([
   'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'at', 'by', 'for', 'with', 'about',
@@ -110,10 +111,50 @@ export const translateToVi = async (text) => {
   }
 };
 
-/**
- * Fetch 1 authentic example sentence from Tatoeba Open Bilingual Corpus or Free Dictionary API
- */
-export const fetchExampleSentence = async (word, existingExample = '', dictionaryChecked = false) => {
+async function searchSentences(word, limit = 8, sort = 'relevance') {
+  const query = word.includes(' ') ? `"${word}"` : `=${word}`;
+  const params = new URLSearchParams({
+    lang: 'eng', q: query, word_count: '5-16',
+    sort, limit,
+  });
+  const { data } = await axios.get('https://api.tatoeba.org/v1/sentences?' + params, { timeout: 10000 });
+  return data.data.filter(r => !r.is_unapproved && r.text?.toLowerCase().includes(word.toLowerCase()));
+}
+
+export function extraContexts(word, sentences) {
+  const keys = new Set();
+  const added = [];
+  for (const sentence of [word.example, ...(word.contexts || []), ...sentences]) {
+    const gap = cloze(word, sentence);
+    if (!gap) continue;
+    const key = contextKey(gap.prompt);
+    if (keys.has(key)) continue;
+    keys.add(key);
+    if (sentence !== word.example && !word.contexts?.includes(sentence) &&
+        sentence.length <= 160 && key.split(' ').length >= 3) added.push(sentence);
+  }
+  return added.slice(0, 6);
+}
+
+export async function fetchContexts(word) {
+  const term = word.word.trim();
+  const rows = await searchSentences(term, 24);
+  if (!word.contexts?.length || extraContexts(word, rows.map(r => r.text)).length) return rows;
+  return searchSentences(term, 16, 'random');
+}
+
+export function addContexts(word, rows) {
+  const extra = extraContexts(word, rows.map(r => r.text));
+  const sources = { ...word.contextSources };
+  for (const { id, text, owner, license } of rows) {
+    if (id && extra.includes(text)) sources[text] = { id, owner, license };
+  }
+  return !extra.length ? word : {
+    ...word, contexts: [...(word.contexts || []), ...extra], contextSources: sources,
+  };
+}
+
+export const fetchExampleSentence = async (word, existingExample = '', dictionaryChecked = false, collect) => {
   if (!word || typeof word !== 'string') return '';
   const cleanWord = word.trim();
   if (!cleanWord) return '';
@@ -126,10 +167,8 @@ export const fetchExampleSentence = async (word, existingExample = '', dictionar
     }
 
     // 2. Try Tatoeba English search + auto-translate
-    const query = cleanWord.includes(' ') ? `"${cleanWord}"` : `=${cleanWord}`;
-    const params = new URLSearchParams({ lang: 'eng', q: query, sort: 'relevance', limit: 8 });
-    const response = await axios.get('https://api.tatoeba.org/v1/sentences?' + params, { timeout: 10000 }).catch(() => null);
-    const matches = response?.data?.data?.filter(r => !r.is_unapproved && r.text?.toLowerCase().includes(cleanWord.toLowerCase())) || [];
+    const matches = await searchSentences(cleanWord).catch(() => []);
+    collect?.(matches);
     const suitable = matches.find(r => r.text.length >= 20 && r.text.length <= 140) || matches[0];
     if (suitable) return fetchExampleSentence(cleanWord, suitable.text);
     if (dictionaryChecked) return '';
@@ -172,19 +211,17 @@ export const fetchDictionaryDetails = async (word) => {
     }
 
     let meaning = '';
-    let example = '';
+    const examples = [];
     if (data.meanings && data.meanings.length > 0) {
       meaning = data.meanings[0].definitions?.[0]?.definition || '';
       for (const m of data.meanings) {
         for (const def of m.definitions || []) {
-          if (def.example && !example) {
-            example = def.example.trim();
-          }
+          if (def.example) examples.push(def.example.trim());
         }
       }
     }
 
-    return { phonetic, meaning, example };
+    return { phonetic, meaning, example: examples[0] || '', examples };
   } catch {
     return { phonetic: '', meaning: '', example: '' };
   }
@@ -254,8 +291,10 @@ export const enrichSingleWord = async (wordObj, options = {}) => {
 
   options.onDetails?.({ ...result });
   if (needExample) {
-    const ex = await fetchExampleSentence(currentWord, dictData?.example, true);
+    const candidates = (dictData?.examples || []).map(text => ({ text }));
+    const ex = await fetchExampleSentence(currentWord, dictData?.example, true, rows => candidates.push(...rows));
     if (ex) result.example = ex;
+    return addContexts(result, candidates);
   }
 
   return result;

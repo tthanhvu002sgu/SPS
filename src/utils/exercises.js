@@ -82,8 +82,45 @@ export function proficiency(events) {
   }
   return level;
 }
-export function question(word, card, events, requested, sentence) {
-  const history = events.filter((e) => e.wordId === word.id && e.mode !== 'free');
+// Match the actual English prompt, ignoring casing, punctuation and appended translations.
+export const contextKey = (prompt) =>
+  normalize(prompt)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+export function contextChoices(word, events, materials = []) {
+  const used = new Map((word.seenContexts || []).map((key) => [key, 0]));
+  for (const e of events) {
+    if (e.wordId === word.id && e.contextKey) used.set(e.contextKey, e.time);
+  }
+  const known = [word.example];
+  for (const m of materials) {
+    if (normalize(m.data.word) === normalize(word.word)) {
+      if (m.tool === 'example') known.push(m.result.example);
+      if (m.tool === 'context') known.push(m.result.sentence);
+    }
+  }
+  const choices = new Map();
+  // Examples visible in the library or AI editor are practice material only.
+  for (const sentence of [...known, ...(word.contexts || [])]) {
+    if (typeof sentence !== 'string') continue;
+    const gap = cloze(word, sentence);
+    if (!gap) continue;
+    const key = contextKey(gap.prompt);
+    if (!key || choices.has(key)) continue;
+    choices.set(key, {
+      ...gap,
+      contextKey: key,
+      novel: !known.includes(sentence) && !used.has(key),
+    });
+  }
+  return [...choices.values()].sort(
+    (a, b) => (used.get(a.contextKey) ?? -1) - (used.get(b.contextKey) ?? -1),
+  );
+}
+
+export function question(word, card, events, requested, sentence, materials) {
+  const history = events.filter((e) => e.wordId === word.id && e.mode !== 'free' && e.mode !== 'test');
   const level = proficiency(
     history.filter((e) => e.direction === card.direction && e.format !== 'sentence'),
   );
@@ -95,17 +132,20 @@ export function question(word, card, events, requested, sentence) {
     requested ||
     (card.phrase ? 'phrase' : card.direction === 'en' ? 'front' : level >= 1 ? 'cloze' : 'type');
   if (format === 'front') return base;
-  if (format === 'reverse') return meaning ? reverse : base;
+  const canRecall = meaning && !occurrences(meaning, [word.word, ...(word.answers || [])]).length;
+  if (format === 'reverse') return canRecall ? reverse : base;
   if (format === 'phrase' && phrase) {
     const [answer, ...tail] = phrase.trim().split(/\s+/);
     if (tail.length) return { ...base, format, prompt: '___ ' + tail.join(' '), answer, phrase };
   }
   if (format === 'cloze') {
-    const gap = cloze(word, sentence);
-    if (gap) return { ...base, ...gap, format };
+    const gap =
+      sentence === undefined ? contextChoices(word, events, materials)[0] : cloze(word, sentence);
+    const previous = history.findLast((e) => e.direction === card.direction && e.format !== 'sentence');
+    if (gap && (requested || previous?.contextKey !== gap.contextKey))
+      return { ...base, contextKey: contextKey(gap.prompt), novel: false, ...gap, format };
   }
-  if (!meaning || occurrences(meaning, [word.word, ...(word.answers || [])]).length)
-    return card.direction === 'vi' && meaning ? reverse : base;
+  if (!canRecall) return base;
   return { ...reverse, format: 'type' };
 }
 export function checkAnswer(q, word, input) {

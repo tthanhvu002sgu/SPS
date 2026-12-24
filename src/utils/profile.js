@@ -107,7 +107,13 @@ export function validate(p) {
     for (const k of ['meaning', 'viMeaning', 'phonetic', 'example', 'exampleVi', 'memo', 'wordType']) {
       if (word[k] != null && typeof word[k] !== 'string') invalid();
     }
-    if (!stringList(word.answers ?? []) || !stringList(word.rejected ?? [])) invalid();
+    if (
+      !stringList(word.answers ?? []) ||
+      !stringList(word.rejected ?? []) ||
+      !stringList(word.contexts ?? [])
+    )
+      invalid();
+    if (!stringList(word.seenContexts ?? [])) invalid();
   }
   for (const folder of p.folders) {
     if (
@@ -160,18 +166,35 @@ export function validate(p) {
       !Number.isFinite(e.time) ||
       !e.sessionId ||
       typeof e.day !== 'string' ||
-      !['scheduled', 'skill', 'free'].includes(e.mode) ||
+      !['scheduled', 'skill', 'free', 'test'].includes(e.mode) ||
+      (e.mode === 'test' &&
+        (typeof e.prompt !== 'string' ||
+          typeof e.expected !== 'string' ||
+          !e.prompt.includes('___') ||
+          !Number.isFinite(e.exposureGap))) ||
       !['Again', 'Good', 'Easy'].includes(e.grade)
     )
       invalid();
   }
   if (p.session) {
     const check = (s) => {
-      const validItem = (i) => words.has(i.wordId) && linked.get(i.cardId) === i.wordId;
+      const validItem = (i) =>
+        words.has(i.wordId) &&
+        linked.get(i.cardId) === i.wordId &&
+        (i.mode !== 'test' ||
+          (s.test &&
+            i.question?.format === 'cloze' &&
+            typeof i.question.prompt === 'string' &&
+            i.question.prompt.includes('___') &&
+            typeof i.question.answer === 'string' &&
+            !!i.question.answer.trim() &&
+            typeof i.question.contextKey === 'string'));
       if (
         !s?.id ||
         !Array.isArray(s.queue) ||
         !s.queue.every(validItem) ||
+        (s.test &&
+          (s.undo || s.feedback || s.sentences?.length || s.queue.some((i) => i.mode !== 'test'))) ||
         new Set(s.queue.map((i) => i.cardId)).size !== s.queue.length ||
         !stringList(s.done) ||
         !stringList(s.weak) ||
@@ -188,7 +211,8 @@ export function validate(p) {
     const u = p.session.undo;
     if (u) {
       check(u.before);
-      if (!events.has(u.eventId) || !cards.has(u.card?.cardId) || u.before.id !== p.session.id) invalid();
+      if (!events.has(u.eventId) || !cards.has(u.card?.cardId) || u.before.id !== p.session.id)
+        invalid();
     }
   }
   return p;
@@ -234,6 +258,11 @@ export function combine(current, raw, mode = 'replace', now = Date.now()) {
         if (!w[k]?.length && before[k] != null) merged[k] = before[k];
       }
       merged.tags = union(before.tags, w.tags);
+      if (before.contexts || w.contexts) merged.contexts = union(before.contexts, w.contexts);
+      if (before.seenContexts || w.seenContexts)
+        merged.seenContexts = union(before.seenContexts, w.seenContexts);
+      if (before.contextSources || w.contextSources)
+        merged.contextSources = { ...before.contextSources, ...w.contextSources };
     }
     words.set(id, merged);
   }

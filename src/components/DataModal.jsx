@@ -19,7 +19,7 @@ const DataModal = ({
   const excelInputRef = useRef(null);
   const csvInputRef = useRef(null);
 
-  const cleanSRSInfo = word => Object.fromEntries(Object.entries(word).filter(([k])=>!['repetition','interval','efactor','ease','nextReviewDate','lastReviewed','isReviewedToday'].includes(k)));
+  const cleanSRSInfo = word => Object.fromEntries(Object.entries(word).filter(([k])=>!['repetition','interval','efactor','ease','nextReviewDate','lastReviewed','isReviewedToday','seenContexts','contextLookup'].includes(k)));
 
   const getExportData = (useFiltered) => {
     let source = (useFiltered ? filteredWords : words).map(w=>{

@@ -217,6 +217,10 @@ export const useVocab = () => {
               if (card.id !== word.id || card.word !== word.word) return card;
               // Preserve edits and review progress made while requests were running.
               const updated = { ...card };
+              if (!card.contexts?.length && details.contexts?.length) {
+                updated.contexts = details.contexts;
+                updated.contextSources = details.contextSources;
+              }
               if (!card.collocations?.length && details.collocations?.length)
                 updated.collocations = details.collocations;
               for (const key of ['meaning', 'viMeaning', 'phonetic', 'example', 'wordType']) {

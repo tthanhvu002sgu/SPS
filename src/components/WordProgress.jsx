@@ -4,6 +4,7 @@ import { directions, status, wordStatus, probability, DAY } from '../utils/srs';
 import { skills, formats } from '../utils/exercises';
 import { normalize } from '../utils/profile';
 import { savePhrase } from '../utils/session';
+import { addContexts, fetchContexts } from '../utils/enrichVocab';
 
 export function Phrase({ word, phrase, app }) {
   const [meaning, setMeaning] = useState('');
@@ -30,7 +31,9 @@ export function Phrase({ word, phrase, app }) {
         Ví dụ
         <input value={example} onChange={(e) => setExample(e.target.value)} />
       </label>
-      <button onClick={() => app.change((p) => savePhrase(p, word, phrase, meaning, example, Date.now()))}>
+      <button
+        onClick={() => app.change((p) => savePhrase(p, word, phrase, meaning, example, Date.now()))}
+      >
         Lưu thẻ cụm từ
       </button>
     </details>
@@ -41,6 +44,27 @@ export default function WordProgress({ app, word, cards }) {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState('front');
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  async function collect() {
+    setLoading(true);
+    try {
+      const rows = await fetchContexts(word);
+      if (rows.length)
+        app.change((p) => ({
+          ...p,
+          words: p.words.map((w) =>
+            w.id === word.id && w.word === word.word ? addContexts(w, rows) : w,
+          ),
+        }));
+      const count = (addContexts(word, rows).contexts?.length || 0) - (word.contexts?.length || 0);
+      setMessage('Tìm được ' + count + ' câu mới.');
+    } catch {
+      setMessage('Không kết nối được với Tatoeba. Hãy thử lại.');
+    } finally {
+      setLoading(false);
+    }
+  }
   const hard = cards.some((c) => c.hard);
   const events = open
     ? app.events.filter((e) => e.wordId === word.id && (!filter || e.skill === filter)).reverse()
@@ -88,11 +112,19 @@ export default function WordProgress({ app, word, cards }) {
                   </option>
                 ))}
             </select>
-            <button onClick={() => app.launch({ free: true, wordId: word.id, format })}>Luyện tự do</button>
+            <button onClick={() => app.launch({ free: true, wordId: word.id, format })}>
+              Luyện tự do
+            </button>
             <QuickEdit {...{ app, word }} />
             <button onClick={() => app.ai(word.id)}>Mẹo AI</button>
             <button onClick={() => app.ai(word.id, 'example')}>Đổi ví dụ với AI</button>
+            <button disabled={loading} onClick={collect}>
+              {loading ? 'Đang tải…' : 'Tải thêm câu từ Tatoeba'}
+            </button>
           </div>
+          <small role="status">
+            {message} {word.contexts?.length || 0} câu bổ sung để luyện điền từ và kiểm tra tuần.
+          </small>
           {phrases.map((t) => (
             <Phrase key={t} phrase={t} word={word} app={app} />
           ))}
@@ -107,13 +139,25 @@ export default function WordProgress({ app, word, cards }) {
           {!events.length && <p>Chưa đủ dữ liệu</p>}
           {events.map((e) => (
             <p key={e.eventId}>
-              {new Date(e.time).toLocaleString('vi-VN')} · {directions[e.direction]} · {formats[e.format]} ·{' '}
-              {e.grade === 'Again' ? 'Quên' : e.grade}
-              {e.hinted ? ' · Có gợi ý' : ''} · {e.method === 'auto' ? 'Tự động' : 'Tự chấm'}
+              {new Date(e.time).toLocaleString('vi-VN')} · {directions[e.direction]} ·{' '}
+              {formats[e.format]} · {e.grade === 'Again' ? 'Quên' : e.grade}
+              {e.reason ? ' · ' + e.reason : e.hinted ? ' · Có gợi ý' : ''} ·{' '}
+              {e.method === 'auto' ? 'Tự động' : 'Tự chấm'}
+              {e.novel && ' · Câu mới'}
+              {e.responseMs > 0 && ' · ' + (e.responseMs / 1000).toFixed(1) + ' giây'}
+              {e.confidence && ' · Tự tin ' + Math.round(e.confidence * 100) + '%'}
               <small>
-                {e.mode === 'free' ? 'Tự do' : e.mode === 'skill' ? 'Bổ trợ' : 'Theo lịch'}
-                {e.gap != null ? ' · Sau ' + (e.gap / DAY).toFixed(1) + ' ngày' : ''} · Hạn{' '}
-                {new Date(e.newDue).toLocaleDateString('vi-VN')}
+                {e.mode === 'test'
+                  ? 'Kiểm tra tuần'
+                  : e.mode === 'free'
+                    ? 'Tự do'
+                    : e.mode === 'skill'
+                      ? 'Bổ trợ'
+                      : 'Theo lịch'}
+                {(e.exposureGap ?? e.gap) != null
+                  ? ' · Sau ' + ((e.exposureGap ?? e.gap) / DAY).toFixed(1) + ' ngày'
+                  : ''}{' '}
+                · Hạn {new Date(e.newDue).toLocaleDateString('vi-VN')}
               </small>
             </p>
           ))}

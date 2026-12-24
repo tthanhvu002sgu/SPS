@@ -1,8 +1,9 @@
 import QuickEdit from './QuickEdit';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { WeeklyTest, TestSummary, Source, RecallMilestone } from './WeeklyTest';
 import { v4 as uuid } from 'uuid';
 import { Link } from 'react-router-dom';
-import { plan, answer, undo, currentQuestion } from '../utils/session';
+import { plan, answer, undo, currentQuestion, closeSession } from '../utils/session';
 import { formats, checkAnswer, spellingDiff } from '../utils/exercises';
 import { requestAI } from '../utils/learningAI';
 import { Filters } from './Dashboard';
@@ -75,6 +76,7 @@ function Preview({ app }) {
               </div>
             )}
           </section>
+          <WeeklyTest app={app} filters={filters} />
           <div className="learn-grid">
             <section>
               <h2>Hạn mức hôm nay</h2>
@@ -164,6 +166,7 @@ function Solution({ word, card, app, sentence, phrase }) {
         <em>{sentence || card.example || word.example}</em>
       </p>
       {!sentence && word.exampleVi && <p>{word.exampleVi}</p>}
+      {sentence && <Source word={word} sentence={sentence} />}
       {word.memo && <p className="notice">{word.memo}</p>}
       {phrase && !card.phrase && <Phrase {...{ app, word, phrase }} />}
       {!phrase && !!word.collocations?.length && <p>{word.collocations.join(' · ')}</p>}
@@ -188,6 +191,7 @@ function reject(app, word, sentence, after) {
     const p = after ? undo(current) : current;
     return {
       ...p,
+      session: { ...p.session, recall: null, replacements: (p.session.replacements || 0) + 1 },
       words: p.words.map((w) =>
         w.id === word.id ? { ...w, rejected: [...(w.rejected || []), sentence] } : w,
       ),
@@ -204,12 +208,14 @@ function Feedback({ app, input }) {
     <section className="question" aria-live="polite">
       <strong className="notice">
         {f.correct
-          ? 'Chính xác'
+          ? f.hinted
+            ? 'Đúng sau gợi ý'
+            : 'Tự nhớ chính xác'
           : s.weak.includes(f.cardId)
             ? 'Cần củng cố ở phiên sau'
             : f.reason || 'Cùng xem lại đáp án'}
       </strong>
-      {!f.correct && (input || f.input) && f.expected && (
+      {!f.correct && f.format !== 'front' && (input || f.input) && f.expected && (
         <div className="diff">
           {spellingDiff(input || f.input, f.expected).map(([a, b, c], i) => (
             <span key={i}>
@@ -253,29 +259,82 @@ function Feedback({ app, input }) {
     </section>
   );
 }
+function useElapsed(active) {
+  const elapsed = useRef(0);
+  const since = useRef(null);
+  useEffect(() => {
+    function pause() {
+      if (since.current !== null) elapsed.current += performance.now() - since.current;
+      since.current = null;
+    }
+    function sync() {
+      pause();
+      if (active && !document.hidden) since.current = performance.now();
+    }
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      pause();
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [active]);
+  return () =>
+    Math.round(elapsed.current + (since.current === null ? 0 : performance.now() - since.current));
+}
+
 function Exercise({ app, isActive, keepInput }) {
   const { q, word, card, item } = currentQuestion(app.profile);
-  const [flip, setFlip] = useState(false);
-  const [hint, setHint] = useState(false);
+  const { session, change } = app;
+  const test = item.mode === 'test';
+  const recall = session.recall || {};
+  const { flip, hint, confidence } = recall;
   const [input, setInput] = useState('');
+  const elapsed = useElapsed(isActive && !flip);
   const flash = ['front', 'reverse'].includes(q.format);
+  const typed = !flash || (q.format === 'reverse' && !!input.trim());
   const easyHint = q.level === 0;
-  function grade(grade, revealed = false) {
-    keepInput(input);
+  const canHint =
+    !test &&
+    ((q.answer?.trim().length > 1 && (flash || easyHint)) ||
+      (q.format === 'cloze' && q.level < 2 && word.viMeaning));
+  function remember(fields) {
+    change((p) =>
+      p.session?.id !== session.id || p.session.attempts !== session.attempts
+        ? p
+        : { ...p, session: { ...p.session, recall: { ...recall, ...fields } } },
+    );
+  }
+  function grade(grade, extra = {}) {
+    keepInput(test ? '' : (extra.input ?? input));
     submit(app, item, {
       grade,
-      method: flash ? 'self' : 'auto',
+      method: typed ? 'auto' : 'self',
       format: q.format,
-      hinted: hint || revealed,
-      revealed,
+      hinted: !!hint,
+      hintAvailable: !!canHint,
       input,
       expected: q.answer,
       sentence: q.sentence,
       phrase: q.phrase,
+      confidence,
+      responseMs: recall.responseMs ?? elapsed(),
+      contextKey: q.contextKey,
+      novel: q.novel,
+      ...extra,
     });
   }
+  function confirmRecall() {
+    if (typed) {
+      if (input.trim())
+        grade(
+          checkAnswer(q.format === 'reverse' ? { ...q, format: 'type' } : q, word, input)
+            ? 'Good'
+            : 'Again',
+        );
+    } else remember({ flip: true, responseMs: elapsed() });
+  }
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || test) return;
     const key = (e) => {
       if (
         e.repeat ||
@@ -284,15 +343,20 @@ function Exercise({ app, isActive, keepInput }) {
         /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
       )
         return;
-      if (e.target.closest('.quick-edit') || document.querySelector('.quick-edit')) return;
-      if ((e.ctrlKey && e.key !== 'Control') || e.metaKey || e.altKey) return;
+      if (
+        document.querySelector('.quick-edit') ||
+        (e.ctrlKey && e.key !== 'Control') ||
+        e.metaKey ||
+        e.altKey
+      )
+        return;
       if (e.target.tagName === 'BUTTON' && [' ', 'Enter'].includes(e.key)) return;
       if ((e.key === 'Control' || e.key === 'Enter') && (flip || q.format === 'front'))
         speak(word.word, app.settings);
       if (!flash) return;
       if (e.key === ' ' && !flip) {
         e.preventDefault();
-        setFlip(true);
+        confirmRecall();
       }
       if (flip && ['1', '2'].includes(e.key)) {
         e.preventDefault();
@@ -302,99 +366,131 @@ function Exercise({ app, isActive, keepInput }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+  const mode = test
+    ? 'Kiểm tra tuần'
+    : item.retry
+      ? 'Thử lại'
+      : item.mode === 'free'
+        ? 'Tự do'
+        : item.mode === 'skill'
+          ? 'Bổ trợ'
+          : 'Theo lịch';
   return (
     <section className="question">
       <small>
-        {formats[q.format]} ·{' '}
-        {item.mode === 'free'
-          ? 'Tự do'
-          : item.mode === 'skill'
-            ? 'Bổ trợ'
-            : item.retry
-              ? 'Thử lại'
-              : 'Theo lịch'}
+        {formats[q.format]} · {mode}
+        {q.novel && ' · Câu mới'}
       </small>
       {flip ? (
         <>
+          {input && <p>Bạn đã trả lời “{input}”</p>}
           <Solution {...{ word, card, app }} />
+          <p>So với đáp án, bạn đã nhớ đúng chưa?</p>
           <div className="learn-actions">
+            <button onClick={() => grade('Again', { recognized: true })}>Chỉ thấy quen / Sai</button>
             <button className="primary" onClick={() => grade('Good')}>
-              <kbd>1</kbd> Good
+              <kbd>1</kbd> Đúng
             </button>
             <button onClick={() => grade('Easy')}>
-              <kbd>2</kbd> Easy
+              <kbd>2</kbd> Dễ
             </button>
           </div>
         </>
       ) : (
         <>
-          {flash ? (
-            <>
-              <button className="flash-face" onClick={() => setFlip(true)}>
-                <span>{q.prompt}</span>
-                {q.format === 'front' && (
-                  <small>
-                    {word.phonetic} {word.wordType}
-                  </small>
-                )}
-                <small>Chạm hoặc nhấn phím cách để lật</small>
-              </button>
-              <div className="learn-actions">
-                {q.format === 'front' && (
-                  <button onClick={() => speak(word.word, app.settings)}>Phát âm</button>
-                )}
-                <button onClick={() => grade('Again')}>Không nhớ</button>
-                <button className="primary" onClick={() => setFlip(true)}>
-                  Lật thẻ
+          <h2>{q.prompt}</h2>
+          {q.format === 'front' && (
+            <div className="learn-actions">
+              <small>
+                {word.phonetic} {word.wordType}
+              </small>
+              <button onClick={() => speak(word.word, app.settings)}>Phát âm</button>
+            </div>
+          )}
+          {flash && <p>Tự trả lời trong đầu hoặc gõ trước khi đối chiếu.</p>}
+          {hint && (
+            <p className="notice" role="status">
+              {q.format === 'cloze' && word.viMeaning}
+              {(flash || easyHint) && q.answer.length > 1 && ' Chữ đầu · ' + q.answer.trim()[0]}
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              confirmRecall();
+            }}
+          >
+            <input
+              autoFocus={!flash}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              aria-label="Câu trả lời"
+              placeholder={
+                q.format === 'front'
+                  ? 'Gõ nghĩa (tùy chọn)'
+                  : flash
+                    ? 'Gõ từ tiếng Anh (tùy chọn)'
+                    : 'Gõ đáp án tiếng Anh'
+              }
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+            />
+            {!test && !hint && !item.retry && (
+              <fieldset className="confidence">
+                <legend>Bạn chắc bao nhiêu? (tùy chọn)</legend>
+                {[0.3, 0.6, 0.9].map((n, i) => (
+                  <button
+                    type="button"
+                    key={n}
+                    aria-pressed={confidence === n}
+                    onClick={() => remember({ confidence: confidence === n ? undefined : n })}
+                  >
+                    {['Đoán', 'Khá chắc', 'Rất chắc'][i]} · {Math.round(n * 100)}%
+                  </button>
+                ))}
+              </fieldset>
+            )}
+            <div className="learn-actions">
+              {!hint && canHint && (
+                <button type="button" onClick={() => remember({ hint: true })}>
+                  Gợi ý
                 </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <h2>{q.prompt}</h2>
-              {q.format === 'cloze' && hint && <p>{word.viMeaning}</p>}
-              {hint && easyHint && <p>Chữ đầu · {q.answer[0]}</p>}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (input.trim()) grade(checkAnswer(q, word, input) ? 'Good' : 'Again');
-                }}
-              >
-                <input
-                  autoFocus
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  spellCheck="false"
-                  placeholder="Gõ đáp án tiếng Anh"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                />
-                <div className="learn-actions">
-                  {!hint && (easyHint || (q.format === 'cloze' && q.level < 2)) && (
-                    <button type="button" onClick={() => setHint(true)}>
-                      Gợi ý
-                    </button>
-                  )}
-                  <button type="button" onClick={() => grade('Again', true)}>
-                    Xem đáp án
-                  </button>
-                  <button className="primary" disabled={!input.trim()}>
-                    Kiểm tra
-                  </button>
-                </div>
-              </form>
-              {q.format === 'cloze' && (
-                <button onClick={() => reject(app, word, q.sentence, false)}>Báo câu sai</button>
               )}
-            </>
+              <button type="button" onClick={() => grade('Again', { revealed: !test, input: '' })}>
+                Không nhớ
+              </button>
+              <button className="primary" disabled={!flash && !input.trim()}>
+                {test
+                  ? session.queue.length === 1
+                    ? 'Nộp bài'
+                    : 'Câu tiếp'
+                  : typed
+                    ? 'Kiểm tra'
+                    : input.trim()
+                      ? 'Đối chiếu'
+                      : 'Đã trả lời trong đầu'}
+              </button>
+            </div>
+          </form>
+          {q.format === 'cloze' && !test && (
+            <button onClick={() => reject(app, word, q.sentence, false)}>Báo câu sai</button>
           )}
         </>
       )}
-      <small>{flash && 'Phím 1 chọn Good, 2 chọn Easy sau khi lật. '}Ctrl + Z hoàn tác.</small>
+      <small>
+        {test
+          ? 'Mỗi câu chỉ trả lời một lần. Đáp án hiện cuối bài.'
+          : flash && !flip
+            ? 'Phím cách xác nhận đã tự trả lời.'
+            : 'Ctrl + Z hoàn tác.'}
+      </small>
     </section>
   );
 }
 function Sentence({ app }) {
+  const elapsed = useElapsed(true);
+  const [assisted, setAssisted] = useState(false);
   const { session, settings, change } = app;
   const item = session.sentences[0];
   const word = app.words.find((w) => w.id === item.wordId);
@@ -406,6 +502,7 @@ function Sentence({ app }) {
     setLoading(true);
     try {
       const { feedback, correction } = await requestAI('sentence', data, settings);
+      setAssisted(true);
       setMessage(feedback + ' · ' + correction);
     } catch (err) {
       setMessage(err.message);
@@ -414,7 +511,15 @@ function Sentence({ app }) {
     }
   }
   function rate(grade) {
-    submit(app, item, { grade, method: 'self', format: 'sentence', input, expected: word.word });
+    submit(app, item, {
+      grade,
+      method: 'self',
+      format: 'sentence',
+      input,
+      expected: word.word,
+      hinted: assisted,
+      responseMs: elapsed(),
+    });
   }
   return (
     <section>
@@ -458,6 +563,9 @@ function Sentence({ app }) {
 function Summary({ app, exit }) {
   const s = app.session;
   const events = app.events.filter((e) => e.sessionId === s.id);
+  if (s.test) return <TestSummary {...{ app, events, exit }} />;
+  const first = events.filter((e) => !e.retry && e.format !== 'sentence');
+  const slower = first.filter((e) => e.independent && e.responseMs >= 10000);
   const weak = new Set(events.filter((e) => !e.correct).map((e) => e.wordId));
   const reinforce = app.cards
     .filter((c) => s.weak.includes(c.cardId))
@@ -469,9 +577,25 @@ function Summary({ app, exit }) {
       <h1>Kết quả phiên</h1>
       <p>
         Đã học {new Set(events.map((e) => e.wordId)).size} từ ·{' '}
-        {events.filter((e) => !e.independent).length} lượt cần trợ giúp · {s.weak.length} thẻ cần củng cố
+        {first.length > 0 && (
+          <>
+            Đúng không gợi ý {first.filter((e) => e.independent).length}/{first.length} lượt đầu ·{' '}
+          </>
+        )}
+        {events.filter((e) => e.usedHint && e.format !== 'sentence').length} lượt dùng gợi ý ·{' '}
+        {s.weak.length} thẻ cần củng cố
       </p>
+      <RecallMilestone events={first} />
       {!!reinforce.length && <p className="notice">Cần củng cố · {reinforce.join(', ')}</p>}
+      {!!slower.length && (
+        <p>
+          Tự nhớ đúng sau ít nhất 10 giây ·{' '}
+          {app.words
+            .filter((w) => slower.some((e) => e.wordId === w.id))
+            .map((w) => w.word)
+            .join(', ')}
+        </p>
+      )}
       {weak.size > 0 && (
         <p>
           Từ cần chú ý ·{' '}
@@ -490,7 +614,9 @@ function Summary({ app, exit }) {
         <button className="primary" onClick={exit}>
           Kết thúc
         </button>
-        {!!next.queue.length && <button onClick={() => app.launch(filters, next.queue)}>Học tiếp</button>}
+        {!!next.queue.length && (
+          <button onClick={() => app.launch(filters, next.queue)}>Học tiếp</button>
+        )}
         {weak.size > 0 && <button onClick={() => app.ai(undefined, 'errors')}>Phân tích lỗi</button>}
       </div>
     </section>
@@ -519,7 +645,7 @@ export default function StudySession({ app, isActive }) {
     return () => window.removeEventListener('keydown', key);
   }, [s, isActive, change]);
   function exit() {
-    change((p) => ({ ...p, session: null }));
+    change(closeSession);
   }
   if (!s)
     return (
@@ -532,13 +658,21 @@ export default function StudySession({ app, isActive }) {
     <div className="learn learn-scroll active-study">
       <div className="learn-row">
         <span>
-          Hoàn tất {s.done.length}/{s.total} · {s.attempts} lượt thử ·{' '}
-          {s.queue.filter((i) => i.retry || i.group === 'retry').length} học lại
+          {s.test ? 'Đã trả lời' : 'Hoàn tất'} {s.done.length}/{s.total}
+          {!s.test && (
+            <>
+              {' '}
+              · {s.attempts} lượt thử · {s.queue.filter((i) => i.retry || i.group === 'retry').length}{' '}
+              học lại
+            </>
+          )}
         </span>
         <div className="learn-actions">
-          <button disabled={!s.undo} onClick={() => change(undo)}>
-            Hoàn tác
-          </button>
+          {!s.test && (
+            <button disabled={!s.undo} onClick={() => change(undo)}>
+              Hoàn tác
+            </button>
+          )}
           {!done && (
             <button
               onClick={() => {
@@ -559,7 +693,10 @@ export default function StudySession({ app, isActive }) {
       {s.feedback ? (
         <Feedback app={app} input={lastInput} />
       ) : s.queue.length ? (
-        <Exercise key={s.id + s.attempts + s.queue[0].cardId} {...{ app, isActive, keepInput }} />
+        <Exercise
+          key={[s.id, s.attempts, s.queue[0].cardId, s.replacements].join(':')}
+          {...{ app, isActive, keepInput }}
+        />
       ) : s.sentences.length ? (
         <Sentence key={s.sentences[0].wordId} app={app} />
       ) : (
