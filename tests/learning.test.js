@@ -226,6 +226,28 @@ test('cloze boundaries, confirmed variants, malformed prompts, phrase dedupe, sk
   const q = question(w, makeCard(w), [], 'cloze', 'No match.');
   assert.equal(q.format, 'type');
   assert.ok(checkAnswer(q, w, '  ACHIEVED  '));
+  assert.ok(
+    checkAnswer(
+      { format: 'type', answer: 'convert [something] into [something]' },
+      { word: 'convert [something] into [something]' },
+      'convert something into something',
+    ),
+  );
+  assert.ok(
+    checkAnswer(
+      { format: 'type', answer: 'well-known' },
+      { word: 'well-known' },
+      'well known',
+    ),
+  );
+  assert.equal(
+    checkAnswer(
+      { format: 'type', answer: 'convert [something] into [something]' },
+      { word: 'convert [something] into [something]' },
+      'convert something to something',
+    ),
+    false,
+  );
   assert.deepEqual(
     spellingDiff('acheive', 'achieve').map((x) => x[1]),
     ['ei', 'ie'],

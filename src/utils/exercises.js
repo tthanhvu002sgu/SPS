@@ -148,8 +148,15 @@ export function question(word, card, events, requested, sentence, materials) {
   if (!canRecall) return base;
   return { ...reverse, format: 'type' };
 }
+export const normalizeAnswer = (text) =>
+  normalize(text)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
 export function checkAnswer(q, word, input) {
-  return [q.answer, ...(q.format === 'type' ? word.answers || [] : [])].some(
-    (x) => normalize(x) === normalize(input),
-  );
+  const got = normalizeAnswer(input);
+  return [q.answer, ...(q.format === 'type' ? word.answers || [] : [])].some((x) => {
+    const expected = normalizeAnswer(x);
+    return expected ? expected === got : normalize(x) === normalize(input);
+  });
 }
