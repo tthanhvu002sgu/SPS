@@ -320,7 +320,7 @@ function Exercise({ app, isActive, keepInput }) {
   const { session, change } = app;
   const test = item.mode === 'test';
   const recall = session.recall || {};
-  const { flip, hint, confidence } = recall;
+  const { flip, hint } = recall;
   const [input, setInput] = useState('');
   const inputRef = useRef(null);
   const elapsed = useElapsed(isActive && !flip);
@@ -353,7 +353,6 @@ function Exercise({ app, isActive, keepInput }) {
       expected: q.answer,
       sentence: q.sentence,
       phrase: q.phrase,
-      confidence,
       responseMs: recall.responseMs ?? elapsed(),
       contextKey: q.contextKey,
       novel: q.novel,
@@ -481,21 +480,6 @@ function Exercise({ app, isActive, keepInput }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
             />
-            {!test && !hint && !item.retry && (
-              <fieldset className="confidence">
-                <legend>Bạn chắc bao nhiêu? (tùy chọn)</legend>
-                {[0.3, 0.6, 0.9].map((n, i) => (
-                  <button
-                    type="button"
-                    key={n}
-                    aria-pressed={confidence === n}
-                    onClick={() => remember({ confidence: confidence === n ? undefined : n })}
-                  >
-                    {['Đoán', 'Khá chắc', 'Rất chắc'][i]} · {Math.round(n * 100)}%
-                  </button>
-                ))}
-              </fieldset>
-            )}
             <div className="learn-actions">
               {!hint && canHint && (
                 <button type="button" onClick={() => remember({ hint: true })}>
