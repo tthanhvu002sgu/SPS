@@ -119,3 +119,31 @@ test('story identifies missing targets, creating a cloze does not count as an at
   assert.equal(next.events.length, 1);
   assert.deepEqual(p.cards, next.cards);
 });
+test('sentence allows slash variants and natural inflections, and sends grading rules in prompt', async () => {
+  const slashData = {
+    word: 'allocate resources / time',
+    meaning: 'phân bổ nguồn lực/thời gian',
+    sentence: 'You need to allocate time to your homework instead of playing game.',
+  };
+  const slashResult = {
+    feedback: 'Dùng đúng cụm "allocate time". Sửa "playing game" thành "playing games".',
+    correction: 'You need to allocate time to your homework instead of playing games.',
+  };
+  let sentPrompt = '';
+  const mock = async (_url, options) => {
+    sentPrompt = JSON.parse(options.body).contents[0].parts[0].text;
+    return response(slashResult);
+  };
+  assert.deepEqual(await requestAI('sentence', slashData, settings, mock), slashResult);
+  assert.match(sentPrompt, /dấu "\/"/);
+  assert.match(sentPrompt, /biến đổi ngữ pháp/);
+
+  const inflected = {
+    feedback: 'Đúng ngữ pháp và cách dùng từ ở thì quá khứ.',
+    correction: 'She achieved her goal last year.',
+  };
+  assert.deepEqual(
+    validateAI('sentence', { ...single, sentence: 'She achieved her goal last year.' }, inflected),
+    inflected,
+  );
+});
