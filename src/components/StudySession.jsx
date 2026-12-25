@@ -232,11 +232,19 @@ function Feedback({ app, input, isActive }) {
           e.preventDefault();
           speak(example, app.settings);
         }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT|BUTTON|A/.test(e.target.tagName))
+        return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        change((p) => ({ ...p, session: { ...p.session, feedback: null } }));
       }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [isActive, word, f.phrase, example, app.settings]);
+  }, [isActive, word, f.phrase, example, app.settings, change]);
   return (
     <section className="question" aria-live="polite">
       <strong className="notice">
@@ -286,7 +294,7 @@ function Feedback({ app, input, isActive }) {
           className="primary"
           onClick={() => change((p) => ({ ...p, session: { ...p.session, feedback: null } }))}
         >
-          {again ? 'Thử lại' : 'Tiếp tục'}
+          {again ? 'Thử lại' : 'Tiếp tục'} <kbd>Enter</kbd>
         </button>
       </div>
     </section>
