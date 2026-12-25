@@ -133,9 +133,11 @@ function Preview({ app }) {
     </>
   );
 }
-function speak(word, settings) {
-  if (!window.speechSynthesis) return;
-  const utterance = new SpeechSynthesisUtterance(word);
+function speak(text, settings) {
+  if (!window.speechSynthesis || !text) return;
+  const cleaned = String(text).replace(/\s+/g, ' ').trim();
+  if (!cleaned) return;
+  const utterance = new SpeechSynthesisUtterance(cleaned);
   utterance.lang = 'en-US';
   utterance.rate = 0.9;
   const voice = window.speechSynthesis.getVoices().find((v) => v.voiceURI === settings.voiceURI);
@@ -144,12 +146,16 @@ function speak(word, settings) {
   window.speechSynthesis.speak(utterance);
 }
 function Solution({ word, card, app, sentence, phrase }) {
+  const example = sentence || card.example || word.example;
   return (
     <>
       <h2>
         {phrase || word.word}{' '}
-        <button aria-label="Phát âm" onClick={() => speak(phrase || word.word, app.settings)}>
-          Nghe
+        <button
+          aria-label="Phát âm (Alt+P)"
+          onClick={() => speak(phrase || word.word, app.settings)}
+        >
+          Nghe <kbd>Alt+P</kbd>
         </button>
       </h2>
       <p>
@@ -162,9 +168,18 @@ function Solution({ word, card, app, sentence, phrase }) {
       )}
       <strong>{word.viMeaning}</strong>
       <p>{word.meaning}</p>
-      <p>
-        <em>{sentence || card.example || word.example}</em>
-      </p>
+      {example && (
+        <p className="question-example">
+          <em>{example}</em>{' '}
+          <button
+            type="button"
+            aria-label="Phát âm câu ví dụ (Alt+E)"
+            onClick={() => speak(example, app.settings)}
+          >
+            Nghe ví dụ <kbd>Alt+E</kbd>
+          </button>
+        </p>
+      )}
       {!sentence && word.exampleVi && <p>{word.exampleVi}</p>}
       {sentence && <Source word={word} sentence={sentence} />}
       {word.memo && <p className="notice">{word.memo}</p>}
@@ -198,12 +213,30 @@ function reject(app, word, sentence, after) {
     };
   });
 }
-function Feedback({ app, input }) {
+function Feedback({ app, input, isActive }) {
   const { session: s, change } = app;
   const f = s.feedback;
   const word = app.words.find((w) => w.id === f.wordId),
     card = app.cards.find((c) => c.cardId === f.cardId);
   const again = s.queue[0]?.cardId === f.cardId;
+  const example = f.sentence || card?.example || word?.example;
+  useEffect(() => {
+    if (!isActive || !word) return;
+    const key = (e) => {
+      if (e.repeat || e.isComposing || document.querySelector('.quick-edit')) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (e.code === 'KeyP' || e.key.toLowerCase() === 'p') {
+          e.preventDefault();
+          speak(f.phrase || word.word, app.settings);
+        } else if (example && (e.code === 'KeyE' || e.key.toLowerCase() === 'e')) {
+          e.preventDefault();
+          speak(example, app.settings);
+        }
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [isActive, word, f.phrase, example, app.settings]);
   return (
     <section className="question" aria-live="polite">
       <strong className="notice">
@@ -289,8 +322,12 @@ function Exercise({ app, isActive, keepInput }) {
   const recall = session.recall || {};
   const { flip, hint, confidence } = recall;
   const [input, setInput] = useState('');
+  const inputRef = useRef(null);
   const elapsed = useElapsed(isActive && !flip);
   const flash = ['front', 'reverse'].includes(q.format);
+  useEffect(() => {
+    if (isActive && !flip) inputRef.current?.focus();
+  }, [isActive, flip]);
   const typed = !flash || (q.format === 'reverse' && !!input.trim());
   const easyHint = q.level === 0;
   const canHint =
@@ -335,24 +372,26 @@ function Exercise({ app, isActive, keepInput }) {
   }
   useEffect(() => {
     if (!isActive || test) return;
+    const canSpeak = flip || q.format === 'front';
     const key = (e) => {
-      if (
-        e.repeat ||
-        e.isComposing ||
-        e.target.isContentEditable ||
-        /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
-      )
-        return;
-      if (
-        document.querySelector('.quick-edit') ||
-        (e.ctrlKey && e.key !== 'Control') ||
-        e.metaKey ||
-        e.altKey
-      )
-        return;
+      if (e.repeat || e.isComposing || document.querySelector('.quick-edit')) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (canSpeak && (e.code === 'KeyP' || e.key.toLowerCase() === 'p')) {
+          e.preventDefault();
+          speak(word.word, app.settings);
+          return;
+        }
+        const example = card.example || word.example;
+        if (flip && example && (e.code === 'KeyE' || e.key.toLowerCase() === 'e')) {
+          e.preventDefault();
+          speak(example, app.settings);
+          return;
+        }
+      }
+      if (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.tagName === 'BUTTON' && [' ', 'Enter'].includes(e.key)) return;
-      if ((e.key === 'Control' || e.key === 'Enter') && (flip || q.format === 'front'))
-        speak(word.word, app.settings);
+      if (e.key === 'Enter' && canSpeak) speak(word.word, app.settings);
       if (!flash) return;
       if (e.key === ' ' && !flip) {
         e.preventDefault();
@@ -404,7 +443,12 @@ function Exercise({ app, isActive, keepInput }) {
               <small>
                 {word.phonetic} {word.wordType}
               </small>
-              <button onClick={() => speak(word.word, app.settings)}>Phát âm</button>
+              <button
+                aria-label="Phát âm (Alt+P)"
+                onClick={() => speak(word.word, app.settings)}
+              >
+                Phát âm <kbd>Alt+P</kbd>
+              </button>
             </div>
           )}
           {flash && <p>Tự trả lời trong đầu hoặc gõ trước khi đối chiếu.</p>}
@@ -421,7 +465,8 @@ function Exercise({ app, isActive, keepInput }) {
             }}
           >
             <input
-              autoFocus={!flash}
+              ref={inputRef}
+              autoFocus
               autoComplete="off"
               autoCapitalize="off"
               spellCheck="false"
@@ -482,8 +527,14 @@ function Exercise({ app, isActive, keepInput }) {
         {test
           ? 'Mỗi câu chỉ trả lời một lần. Đáp án hiện cuối bài.'
           : flash && !flip
-            ? 'Phím cách xác nhận đã tự trả lời.'
-            : 'Ctrl + Z hoàn tác.'}
+            ? q.format === 'front'
+              ? 'Enter để đối chiếu · Alt + P nghe phát âm.'
+              : 'Enter để đối chiếu hoặc kiểm tra.'
+            : flip
+              ? 'Alt + P nghe từ · ' +
+                (card.example || word.example ? 'Alt + E nghe ví dụ · ' : '') +
+                '1 Đúng · 2 Dễ · Ctrl + Z hoàn tác.'
+              : 'Ctrl + Z hoàn tác.'}
       </small>
     </section>
   );
@@ -529,6 +580,7 @@ function Sentence({ app }) {
         {word.word} · {word.viMeaning}
       </h2>
       <textarea
+        autoFocus
         placeholder="Viết một câu tiếng Anh"
         value={input}
         onChange={(e) => {
@@ -691,7 +743,7 @@ export default function StudySession({ app, isActive }) {
       </div>
       <progress value={s.done.length + s.weak.length} max={s.total || 1} />
       {s.feedback ? (
-        <Feedback app={app} input={lastInput} />
+        <Feedback app={app} input={lastInput} isActive={isActive} />
       ) : s.queue.length ? (
         <Exercise
           key={[s.id, s.attempts, s.queue[0].cardId, s.replacements].join(':')}

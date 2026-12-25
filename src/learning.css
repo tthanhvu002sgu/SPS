@@ -417,7 +417,8 @@
   min-width: 7rem;
 }
 
-.question h2 button {
+.question h2 button,
+.question-example button {
   font-family: var(--font-family);
   font-size: var(--text-sm);
   font-weight: 600;
