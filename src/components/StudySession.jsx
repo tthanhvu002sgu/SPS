@@ -398,7 +398,8 @@ function Exercise({ app, isActive, keepInput }) {
       }
       if (flip && ['1', '2'].includes(e.key)) {
         e.preventDefault();
-        grade(e.key === '1' ? 'Good' : 'Easy');
+        if (e.key === '1') grade('Again', { recognized: true });
+        else grade('Good');
       }
     };
     window.addEventListener('keydown', key);
@@ -425,12 +426,11 @@ function Exercise({ app, isActive, keepInput }) {
           <Solution {...{ word, card, app }} />
           <p>So với đáp án, bạn đã nhớ đúng chưa?</p>
           <div className="learn-actions">
-            <button onClick={() => grade('Again', { recognized: true })}>Chỉ thấy quen / Sai</button>
-            <button className="primary" onClick={() => grade('Good')}>
-              <kbd>1</kbd> Đúng
+            <button onClick={() => grade('Again', { recognized: true })}>
+              <kbd>1</kbd> Quên
             </button>
-            <button onClick={() => grade('Easy')}>
-              <kbd>2</kbd> Dễ
+            <button className="primary" onClick={() => grade('Good')}>
+              <kbd>2</kbd> Nhớ
             </button>
           </div>
         </>
@@ -517,7 +517,7 @@ function Exercise({ app, isActive, keepInput }) {
             : flip
               ? 'Alt + P nghe từ · ' +
                 (card.example || word.example ? 'Alt + E nghe ví dụ · ' : '') +
-                '1 Đúng · 2 Dễ · Ctrl + Z hoàn tác.'
+                '1 Quên · 2 Nhớ · Ctrl + Z hoàn tác.'
               : 'Ctrl + Z hoàn tác.'}
       </small>
     </section>
