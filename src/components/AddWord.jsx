@@ -144,7 +144,7 @@ const AddWord = ({ words = [], settings, addTopic, onUpdateWord, onAdd, onAddWor
     setError('');
     setSuccess('');
 
-    const wordsToAdd = word.split(',').map(w => w.trim()).filter(w => w !== '');
+    const wordsToAdd = word.split(';').map(w => w.trim()).filter(w => w !== '');
     
     if (wordsToAdd.length === 0) {
       setIsLoading(false);
@@ -526,7 +526,7 @@ const AddWord = ({ words = [], settings, addTopic, onUpdateWord, onAdd, onAddWor
       
       {activeAddTab === 'manual' && (
         <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-          <input type="text" className="input-field" value={word} onChange={e => setWord(e.target.value)} placeholder="Từ vựng (phân tách bằng dấu phẩy nếu thêm nhiều từ) *" required />
+          <input type="text" className="input-field" value={word} onChange={e => setWord(e.target.value)} placeholder="Từ vựng (phân tách bằng dấu chấm phẩy ; nếu thêm nhiều từ) *" required />
           <input type="text" className="input-field" value={viMeaning} onChange={e => setViMeaning(e.target.value)} placeholder="Nghĩa tiếng Việt (tự dịch nếu để trống)" />
           <input type="text" className="input-field" value={meaning} onChange={e => setMeaning(e.target.value)} placeholder="Định nghĩa tiếng Anh (tự tra cứu nếu để trống)" />
           <input type="text" className="input-field" value={collocations} onChange={e => setCollocations(e.target.value)} placeholder="3 Collocations tiếng Anh (tự tìm nếu để trống)" />
