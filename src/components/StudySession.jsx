@@ -1,5 +1,7 @@
 import QuickEdit from './QuickEdit';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import CelebrationOverlay from './CelebrationOverlay';
+import { buildCelebrationPayload } from '../utils/celebration';
 import { WeeklyTest, TestSummary, Source, RecallMilestone } from './WeeklyTest';
 import { v4 as uuid } from 'uuid';
 import { Link } from 'react-router-dom';
@@ -363,7 +365,7 @@ function useElapsed(active) {
     Math.round(elapsed.current + (since.current === null ? 0 : performance.now() - since.current));
 }
 
-function Exercise({ app, isActive, keepInput }) {
+function Exercise({ app, isActive, keepInput, onCelebrate }) {
   const { q, word, card, item } = currentQuestion(app.profile);
   const { session, change } = app;
   const test = item.mode === 'test';
@@ -391,6 +393,10 @@ function Exercise({ app, isActive, keepInput }) {
   }
   function grade(grade, extra = {}) {
     keepInput(test ? '' : (extra.input ?? input));
+    if (!test) {
+      if (grade === 'Good') onCelebrate(typed ? 'correct' : 'remember');
+      else onCelebrate('reset');
+    }
     submit(app, item, {
       grade,
       method: typed ? 'auto' : 'self',
@@ -594,7 +600,7 @@ function Exercise({ app, isActive, keepInput }) {
     </section>
   );
 }
-function Sentence({ app }) {
+function Sentence({ app, onCelebrate }) {
   const elapsed = useElapsed(true);
   const [assisted, setAssisted] = useState(false);
   const { session, settings, change } = app;
@@ -617,6 +623,8 @@ function Sentence({ app }) {
     }
   }
   function rate(grade) {
+    if (grade === 'Good') onCelebrate('remember');
+    else onCelebrate('reset');
     submit(app, item, {
       grade,
       method: 'self',
@@ -733,6 +741,45 @@ function Summary({ app, exit }) {
 export default function StudySession({ app, isActive }) {
   const { session: s, change } = app;
   const [lastInput, keepInput] = useState('');
+  const [celebration, setCelebration] = useState(null);
+  const comboRef = useRef(0);
+  const celebratedSessionRef = useRef(null);
+  const done = !!s && !s.feedback && !s.queue.length && !s.sentences.length;
+
+  useEffect(() => {
+    comboRef.current = 0;
+  }, [s?.id]);
+
+  const onCelebrate = useCallback((type) => {
+    if (type === 'reset') {
+      comboRef.current = 0;
+      return;
+    }
+    comboRef.current += 1;
+    setCelebration(buildCelebrationPayload(type, { combo: comboRef.current }));
+  }, []);
+
+  const closeCelebration = useCallback(() => setCelebration(null), []);
+
+  useEffect(() => {
+    if (!s || !done || celebratedSessionRef.current === s.id) return;
+    celebratedSessionRef.current = s.id;
+    const sessionEvents = app.events.filter((e) => e.sessionId === s.id);
+    const wordsCount = new Set(sessionEvents.map((e) => e.wordId)).size;
+    const first = s.test
+      ? sessionEvents
+      : sessionEvents.filter((e) => !e.retry && e.format !== 'sentence');
+    const total = first.length;
+    const correct = s.test
+      ? first.filter((e) => e.independent).length
+      : first.filter((e) => e.correct).length;
+    setCelebration(
+      buildCelebrationPayload('session_complete', {
+        isTest: !!s.test,
+        stats: { wordsCount, correct, total },
+      }),
+    );
+  }, [s, done, app.events]);
   useEffect(() => {
     if (!s?.undo || !isActive) return;
     function key(e) {
@@ -760,9 +807,9 @@ export default function StudySession({ app, isActive }) {
         <Preview app={app} />
       </div>
     );
-  const done = !s.feedback && !s.queue.length && !s.sentences.length;
   return (
     <div className="learn learn-scroll active-study">
+      <CelebrationOverlay celebration={celebration} onClose={closeCelebration} />
       <div className="learn-row">
         <span>
           {s.test ? 'Đã trả lời' : 'Hoàn tất'} {s.done.length}/{s.total}
@@ -802,10 +849,10 @@ export default function StudySession({ app, isActive }) {
       ) : s.queue.length ? (
         <Exercise
           key={[s.id, s.attempts, s.queue[0].cardId, s.replacements].join(':')}
-          {...{ app, isActive, keepInput }}
+          {...{ app, isActive, keepInput, onCelebrate }}
         />
       ) : s.sentences.length ? (
-        <Sentence key={s.sentences[0].wordId} app={app} />
+        <Sentence key={s.sentences[0].wordId} app={app} onCelebrate={onCelebrate} />
       ) : (
         <Summary {...{ app, exit }} />
       )}
