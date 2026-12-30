@@ -430,6 +430,16 @@ function Exercise({ app, isActive, keepInput }) {
           speak(example, app.settings);
           return;
         }
+        if (!flip && !hint && canHint && (e.code === 'KeyH' || e.key.toLowerCase() === 'h')) {
+          e.preventDefault();
+          remember({ hint: true });
+          return;
+        }
+        if (!flip && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
+          e.preventDefault();
+          grade('Again', { revealed: !test, input: '' });
+          return;
+        }
       }
       if (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -532,12 +542,20 @@ function Exercise({ app, isActive, keepInput }) {
             />
             <div className="learn-actions">
               {!hint && canHint && (
-                <button type="button" onClick={() => remember({ hint: true })}>
-                  Gợi ý
+                <button
+                  type="button"
+                  aria-label="Gợi ý (Alt+H)"
+                  onClick={() => remember({ hint: true })}
+                >
+                  Gợi ý <kbd>Alt+H</kbd>
                 </button>
               )}
-              <button type="button" onClick={() => grade('Again', { revealed: !test, input: '' })}>
-                Không nhớ
+              <button
+                type="button"
+                aria-label={test ? 'Không nhớ' : 'Không nhớ (Alt+K)'}
+                onClick={() => grade('Again', { revealed: !test, input: '' })}
+              >
+                Không nhớ {!test && <kbd>Alt+K</kbd>}
               </button>
               <button className="primary" disabled={!flash && !input.trim()}>
                 {test
@@ -548,7 +566,8 @@ function Exercise({ app, isActive, keepInput }) {
                     ? 'Kiểm tra'
                     : input.trim()
                       ? 'Đối chiếu'
-                      : 'Đã trả lời trong đầu'}
+                      : 'Đã trả lời trong đầu'}{' '}
+                {!test && <kbd>Enter</kbd>}
               </button>
             </div>
           </form>
@@ -562,9 +581,11 @@ function Exercise({ app, isActive, keepInput }) {
           ? 'Mỗi câu chỉ trả lời một lần. Đáp án hiện cuối bài.'
           : flash && !flip
             ? q.format === 'front'
-              ? 'Enter để đối chiếu · Alt + P nghe phát âm.'
-              : 'Enter để đối chiếu hoặc kiểm tra.'
-            : 'Ctrl + Z hoàn tác.'}
+              ? 'Enter đối chiếu · Alt + H gợi ý · Alt + K không nhớ · Alt + P phát âm.'
+              : 'Enter đối chiếu hoặc kiểm tra · Alt + H gợi ý · Alt + K không nhớ.'
+            : !flip
+              ? 'Enter kiểm tra · Alt + H gợi ý · Alt + K không nhớ.'
+              : 'Ctrl + Z hoàn tác.'}
       </small>
     </section>
   );
