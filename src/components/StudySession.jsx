@@ -9,6 +9,7 @@ import { requestAI } from '../utils/learningAI';
 import { Filters } from './Dashboard';
 import { Phrase } from './WordProgress';
 import { formatLineBreaks } from '../utils/formatText';
+import { Volume2 } from 'lucide-react';
 
 function Preview({ app }) {
   const [filters, setFilters] = useState({});
@@ -148,6 +149,12 @@ function speak(text, settings) {
 }
 function Solution({ word, card, app, sentence, phrase }) {
   const example = sentence || card.example || word.example;
+  const exampleLines = example
+    ? formatLineBreaks(example)
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+    : [];
   const hasDetails =
     word.meaning ||
     example ||
@@ -189,22 +196,29 @@ function Solution({ word, card, app, sentence, phrase }) {
       {hasDetails && (
         <div className="solution-details">
           {word.meaning && <p className="solution-def">{word.meaning}</p>}
-          {example && (
+          {exampleLines.length > 0 && (
             <div className="solution-example">
-              <div className="solution-example-text preserve-newlines">
-                <em>{formatLineBreaks(example)}</em>
-                {!sentence && word.exampleVi && (
-                  <span className="solution-example-vi">{formatLineBreaks(word.exampleVi)}</span>
-                )}
+              <div className="solution-example-list">
+                {exampleLines.map((line, idx) => (
+                  <div key={idx} className="solution-example-line">
+                    <em>{line}</em>
+                    <button
+                      type="button"
+                      className="solution-audio-sm"
+                      aria-label={`Phát âm câu ví dụ ${idx + 1}${idx === 0 ? ' (Alt+E)' : ''}`}
+                      title={idx === 0 ? 'Nghe ví dụ (Alt+E)' : 'Nghe ví dụ'}
+                      onClick={() => speak(line, app.settings)}
+                    >
+                      <Volume2 size={14} />
+                    </button>
+                  </div>
+                ))}
               </div>
-              <button
-                type="button"
-                className="solution-audio"
-                aria-label="Phát âm câu ví dụ (Alt+E)"
-                onClick={() => speak(example, app.settings)}
-              >
-                Nghe ví dụ <kbd>Alt+E</kbd>
-              </button>
+              {!sentence && word.exampleVi && (
+                <span className="solution-example-vi preserve-newlines">
+                  {formatLineBreaks(word.exampleVi)}
+                </span>
+              )}
             </div>
           )}
           {sentence && <Source word={word} sentence={sentence} />}
