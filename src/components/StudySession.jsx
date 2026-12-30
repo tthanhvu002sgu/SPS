@@ -9,6 +9,7 @@ import { requestAI } from '../utils/learningAI';
 import { Filters } from './Dashboard';
 import { Phrase } from './WordProgress';
 import { formatLineBreaks } from '../utils/formatText';
+import { speak } from '../utils/speech';
 import { Volume2 } from 'lucide-react';
 
 function Preview({ app }) {
@@ -134,18 +135,6 @@ function Preview({ app }) {
       )}
     </>
   );
-}
-function speak(text, settings) {
-  if (!window.speechSynthesis || !text) return;
-  const cleaned = String(text).replace(/\s+/g, ' ').trim();
-  if (!cleaned) return;
-  const utterance = new SpeechSynthesisUtterance(cleaned);
-  utterance.lang = 'en-US';
-  utterance.rate = 0.9;
-  const voice = window.speechSynthesis.getVoices().find((v) => v.voiceURI === settings.voiceURI);
-  if (voice) utterance.voice = voice;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
 }
 function Solution({ word, card, app, sentence, phrase }) {
   const example = sentence || card.example || word.example;
