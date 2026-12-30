@@ -8,6 +8,7 @@ import { formats, checkAnswer, spellingDiff } from '../utils/exercises';
 import { requestAI } from '../utils/learningAI';
 import { Filters } from './Dashboard';
 import { Phrase } from './WordProgress';
+import { formatLineBreaks } from '../utils/formatText';
 
 function Preview({ app }) {
   const [filters, setFilters] = useState({});
@@ -190,10 +191,10 @@ function Solution({ word, card, app, sentence, phrase }) {
           {word.meaning && <p className="solution-def">{word.meaning}</p>}
           {example && (
             <div className="solution-example">
-              <div className="solution-example-text">
-                <em>{example}</em>
+              <div className="solution-example-text preserve-newlines">
+                <em>{formatLineBreaks(example)}</em>
                 {!sentence && word.exampleVi && (
-                  <span className="solution-example-vi">{word.exampleVi}</span>
+                  <span className="solution-example-vi">{formatLineBreaks(word.exampleVi)}</span>
                 )}
               </div>
               <button
