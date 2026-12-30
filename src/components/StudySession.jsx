@@ -147,48 +147,84 @@ function speak(text, settings) {
 }
 function Solution({ word, card, app, sentence, phrase }) {
   const example = sentence || card.example || word.example;
+  const hasDetails =
+    word.meaning ||
+    example ||
+    (!sentence && word.exampleVi) ||
+    sentence ||
+    word.memo ||
+    (phrase && !card.phrase) ||
+    (!phrase && word.collocations?.length > 0);
   return (
-    <>
-      <h2>
-        {phrase || word.word}{' '}
-        <button
-          aria-label="Phát âm (Alt+P)"
-          onClick={() => speak(phrase || word.word, app.settings)}
-        >
-          Nghe <kbd>Alt+P</kbd>
-        </button>
-      </h2>
-      <p>
-        {word.phonetic} {word.wordType}
-      </p>
-      {card.phrase && (
-        <p>
-          {card.meaning} · Từ gốc {word.word}
-        </p>
-      )}
-      <strong>{word.viMeaning}</strong>
-      <p>{word.meaning}</p>
-      {example && (
-        <p className="question-example">
-          <em>{example}</em>{' '}
+    <div className="solution">
+      <div className="solution-head">
+        <div className="solution-word-row">
+          <h2>{phrase || word.word}</h2>
           <button
             type="button"
-            aria-label="Phát âm câu ví dụ (Alt+E)"
-            onClick={() => speak(example, app.settings)}
+            className="solution-audio"
+            aria-label="Phát âm (Alt+P)"
+            onClick={() => speak(phrase || word.word, app.settings)}
           >
-            Nghe ví dụ <kbd>Alt+E</kbd>
+            Nghe <kbd>Alt+P</kbd>
           </button>
-        </p>
+        </div>
+        {(word.phonetic || word.wordType) && (
+          <p className="solution-meta">
+            {[word.phonetic, word.wordType].filter(Boolean).join(' · ')}
+          </p>
+        )}
+      </div>
+
+      <div className="solution-answer">
+        {card.phrase && (
+          <p className="solution-phrase">
+            {card.meaning} · Từ gốc <strong>{word.word}</strong>
+          </p>
+        )}
+        {word.viMeaning && <strong className="solution-vi">{word.viMeaning}</strong>}
+      </div>
+
+      {hasDetails && (
+        <div className="solution-details">
+          {word.meaning && <p className="solution-def">{word.meaning}</p>}
+          {example && (
+            <div className="solution-example">
+              <div className="solution-example-text">
+                <em>{example}</em>
+                {!sentence && word.exampleVi && (
+                  <span className="solution-example-vi">{word.exampleVi}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="solution-audio"
+                aria-label="Phát âm câu ví dụ (Alt+E)"
+                onClick={() => speak(example, app.settings)}
+              >
+                Nghe ví dụ <kbd>Alt+E</kbd>
+              </button>
+            </div>
+          )}
+          {sentence && <Source word={word} sentence={sentence} />}
+          {word.memo && <p className="notice">{word.memo}</p>}
+          {phrase && !card.phrase && <Phrase {...{ app, word, phrase }} />}
+          {!phrase && !!word.collocations?.length && (
+            <div className="solution-chips" aria-label="Cụm từ liên quan">
+              {word.collocations.map((col, idx) => (
+                <span key={idx} className="solution-chip">
+                  {col}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       )}
-      {!sentence && word.exampleVi && <p>{word.exampleVi}</p>}
-      {sentence && <Source word={word} sentence={sentence} />}
-      {word.memo && <p className="notice">{word.memo}</p>}
-      {phrase && !card.phrase && <Phrase {...{ app, word, phrase }} />}
-      {!phrase && !!word.collocations?.length && <p>{word.collocations.join(' · ')}</p>}
-      <div>
+
+      <div className="solution-edit">
         <QuickEdit {...{ app, word }} />
       </div>
-    </>
+    </div>
   );
 }
 function submit(app, item, details) {
@@ -430,16 +466,22 @@ function Exercise({ app, isActive, keepInput }) {
       </small>
       {flip ? (
         <>
-          {input && <p>Bạn đã trả lời “{input}”</p>}
+          {input && (
+            <p className="user-answer-pill">
+              Bạn trả lời: <strong>“{input}”</strong>
+            </p>
+          )}
           <Solution {...{ word, card, app }} />
-          <p>So với đáp án, bạn đã nhớ đúng chưa?</p>
-          <div className="learn-actions">
-            <button onClick={() => grade('Again', { recognized: true })}>
-              <kbd>1</kbd> Quên
-            </button>
-            <button className="primary" onClick={() => grade('Good')}>
-              <kbd>2</kbd> Nhớ
-            </button>
+          <div className="question-grade">
+            <p className="question-grade-prompt">So với đáp án, bạn đã nhớ đúng chưa?</p>
+            <div className="learn-actions">
+              <button onClick={() => grade('Again', { recognized: true })}>
+                <kbd>1</kbd> Quên
+              </button>
+              <button className="primary" onClick={() => grade('Good')}>
+                <kbd>2</kbd> Nhớ
+              </button>
+            </div>
           </div>
         </>
       ) : (
@@ -515,18 +557,14 @@ function Exercise({ app, isActive, keepInput }) {
           )}
         </>
       )}
-      <small>
+      <small className="question-shortcut-hint">
         {test
           ? 'Mỗi câu chỉ trả lời một lần. Đáp án hiện cuối bài.'
           : flash && !flip
             ? q.format === 'front'
               ? 'Enter để đối chiếu · Alt + P nghe phát âm.'
               : 'Enter để đối chiếu hoặc kiểm tra.'
-            : flip
-              ? 'Alt + P nghe từ · ' +
-                (card.example || word.example ? 'Alt + E nghe ví dụ · ' : '') +
-                '1 Quên · 2 Nhớ · Ctrl + Z hoàn tác.'
-              : 'Ctrl + Z hoàn tác.'}
+            : 'Ctrl + Z hoàn tác.'}
       </small>
     </section>
   );
