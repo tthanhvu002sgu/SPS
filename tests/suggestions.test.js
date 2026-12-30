@@ -69,3 +69,19 @@ test('empty library requires no requests and missing phrases use their component
   assert.equal(items[0].source, 'finance');
   assert.equal(items[0].seed, phrase);
 });
+
+test('collocations are mixed into suggestions with proper word order and stopword filtering', async t => {
+  mockDatamuse(t, relation => {
+    if (relation === 'rel_syn') return [entry('shower'), entry('drizzle'), entry('downpour')];
+    if (relation === 'rel_jjb') return [{ word: 'heavy' }, { word: 'the' }, { word: 'acid' }];
+    if (relation === 'rel_jja') return [{ word: 'forest' }];
+    return [];
+  });
+  const { items } = await createFeed(library('rain'), 'rain', day)();
+  assert.equal(items.length, 5);
+  const collocations = items.filter(i => i.relation === 'Collocation');
+  assert.ok(collocations.length >= 2);
+  assert.ok(collocations.some(i => i.word === 'rain forest' && i.wordType === 'Cụm từ'));
+  assert.ok(collocations.some(i => i.word === 'heavy rain' && i.wordType === 'Cụm từ'));
+  assert.ok(collocations.every(i => i.word !== 'the rain'));
+});

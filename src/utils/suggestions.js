@@ -1,5 +1,11 @@
 const types = { n: 'Danh từ', v: 'Động từ', adj: 'Tính từ', adv: 'Trạng từ' };
 const relations = { syn: 'Đồng nghĩa', ant: 'Trái nghĩa', trg: 'Cùng ngữ cảnh', gen: 'Loại cụ thể' };
+const COLLOCATION_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'have', 'has', 'had', 'not', 'but',
+  'his', 'her', 'their', 'our', 'your', 'its', 'more', 'most', 'less', 'least', 'very',
+  'just', 'also', 'all', 'some', 'any', 'other', 'such', 'own', 'same', 'too', 'many',
+  'much', 'well', 'even', 'only', 'new', 'old', 'good', 'bad', 'big', 'small', 'one', 'two',
+]);
 const cache = new Map();
 
 export const wordKey = (word) => word.trim().toLowerCase().replace(/[_\s]+/g, ' ');
@@ -10,6 +16,54 @@ function interleave(lists) {
     for (const list of lists) if (list[i]) result.push(list[i]);
   }
   return result;
+}
+
+function mixCollocations(words, collocations) {
+  if (!collocations.length) return words;
+  if (!words.length) return collocations;
+  const result = [];
+  let wi = 0;
+  let ci = 0;
+  while (wi < words.length || ci < collocations.length) {
+    for (let k = 0; k < 2 && wi < words.length; k++) result.push(words[wi++]);
+    if (ci < collocations.length) result.push(collocations[ci++]);
+  }
+  return result;
+}
+
+async function lookupCollocationCode(term, code) {
+  const params = new URLSearchParams({ ['rel_' + code]: term, max: 12 });
+  const response = await fetch('https://api.datamuse.com/words?' + params, {
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!response.ok) throw new Error('Datamuse ' + response.status);
+  const rows = await response.json();
+  return rows.flatMap(row => {
+    const partner = wordKey(row.word || '');
+    if (!partner || partner.length <= 2 || partner === term ||
+      COLLOCATION_STOPWORDS.has(partner) || /[^a-z-]/.test(partner)) return [];
+    const phrase = code === 'jja' ? `${term} ${partner}` : `${partner} ${term}`;
+    return [{
+      word: wordKey(phrase),
+      wordType: 'Cụm từ',
+      phonetic: '',
+      meaning: '',
+      relation: 'Collocation',
+      source: term,
+      priority: 0,
+    }];
+  });
+}
+
+async function lookupCollocations(term) {
+  if (term.includes(' ')) return [];
+  const responses = await Promise.allSettled(['jja', 'jjb'].map(code => lookupCollocationCode(term, code)));
+  const lists = responses.map(r => r.value || []);
+  const unique = new Map();
+  for (const item of interleave(lists)) {
+    if (!unique.has(item.word)) unique.set(item.word, item);
+  }
+  return [...unique.values()];
 }
 
 async function lookup(term, code) {
@@ -61,7 +115,15 @@ async function lookupGroup(term, codes) {
 }
 
 async function related(term) {
-  const results = await lookupGroup(term, ['syn', 'trg', 'ant', 'gen']);
+  const [wordRes, collocations] = await Promise.all([
+    lookupGroup(term, ['syn', 'trg', 'ant', 'gen']).then(
+      value => ({ ok: true, value }),
+      reason => ({ ok: false, reason })
+    ),
+    lookupCollocations(term),
+  ]);
+  if (!wordRes.ok && !collocations.length) throw wordRes.reason;
+  const results = mixCollocations(wordRes.ok ? wordRes.value : [], collocations);
   if (term.includes(' ') && results.length < 10) {
     const parts = term.split(' ').filter(part => part.length > 2).slice(-2);
     const fallback = await Promise.allSettled(parts.map(part => lookupGroup(part, ['syn', 'trg'])));

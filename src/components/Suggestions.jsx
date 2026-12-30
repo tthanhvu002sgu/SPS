@@ -76,7 +76,7 @@ export default function Suggestions({ words, seed, day, onAdd, onClose }) {
     onAdd({
       word: item.word,
       wordType: item.wordType,
-      meaning: item.meaning,
+      meaning: data.meaning || item.meaning || '',
       phonetic: data.phonetic || '',
       viMeaning: data.viMeaning || '',
       example: data.example || '',
@@ -101,13 +101,14 @@ export default function Suggestions({ words, seed, day, onAdd, onClose }) {
           const preview = details[item.word];
           const data = preview || item;
           const vi = saved?.viMeaning || data.viMeaning;
+          const meaning = saved?.meaning || data.meaning || item.meaning;
           const example = saved?.example || data.example;
           return (
             <article key={item.word}>
               <div>
                 <h3>{item.word} <small>{saved?.phonetic || data.phonetic} {item.wordType}</small></h3>
                 {vi && <p className="suggestion-vi">{vi}</p>}
-                <p lang="en">{item.meaning}</p>
+                {meaning && <p lang="en">{meaning}</p>}
                 {example && <p className="suggestion-example">{example}</p>}
                 {!preview?.done && <small className="suggestion-progress"><Loader2 size={12} className="spin" /> Đang tải chi tiết…</small>}
                 {saved?.collocations?.length > 0 && <p className="suggestion-phrases">{saved.collocations.join(' · ')}</p>}

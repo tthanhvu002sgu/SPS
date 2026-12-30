@@ -3,7 +3,8 @@ import {statusNames,isDue,status} from '../utils/srs';
 import {matches} from '../utils/session';
 import {byWord} from '../utils/reports';
 import { useState, useMemo } from 'react';
-import { Edit2, Trash2, Save, X, Search as SearchIcon, ChevronLeft, ChevronRight, Folder, Settings2, Filter, Tag, Download, Sparkles, Layers, Plus, Compass, Network } from 'lucide-react';
+import { Edit2, Trash2, Save, X, Search as SearchIcon, ChevronLeft, ChevronRight, Folder, Settings2, SlidersHorizontal, Download, Sparkles, Layers, Plus, Compass, Network } from 'lucide-react';
+import './WordList.css';
 import AddWord from './AddWord';
 import FolderManagerModal from './FolderManagerModal';
 import DataModal from './DataModal';
@@ -43,6 +44,7 @@ const WordList = ({
   const [showFolderManager, setShowFolderManager] = useState(false);
   const [showDataModal, setShowDataModal] = useState(false);
   const [showEnrichModal, setShowEnrichModal] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const ITEMS_PER_PAGE = 15;
 
   const availableTags = useMemo(() => {
@@ -190,93 +192,82 @@ const WordList = ({
     setCurrentPage(1);
   };
 
+  const activeDropdownCount = [filterStatus, filterType, filterMissing].filter(Boolean).length;
   const hasActiveFilters = Boolean(filterStatus || filterType || filterTag || filterMissing || searchTerm);
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        width: '100%',
-        height: '100%',
-        gap: '0.65rem',
-        overflow: 'hidden',
-      }}
-    >
-      {/* 1. Header Toolbar (Minimalist & Compact) */}
-      <div
-        className="vocab-card-minimal"
-        style={{
-          padding: '0.65rem 0.9rem',
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.6rem',
-        }}
-      >
-        {/* Left: Title + Counter + Folder + Toggle Add Button */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <h2 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 700, letterSpacing: '-0.01em' }}>
-              Thư viện từ
-            </h2>
-            <span className="badge-pastel badge-pastel-gray" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-              {totalItems.toLocaleString()} từ
-            </span>
-          </div>
+    <div className="lib-shell">
+      {/* 1. Editorial Header */}
+      <div className="lib-header">
+        <div className="lib-header-left">
+          <h2 className="lib-title">Thư viện từ</h2>
+          <span className="lib-count">{totalItems.toLocaleString()} từ</span>
 
-          {/* Folder Switcher */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.25rem',
-              background: 'rgba(0,0,0,0.05)',
-              padding: '0.15rem 0.4rem',
-              borderRadius: '8px',
-              border: '1px solid var(--glass-border)',
-            }}
-          >
-            <Folder size={13} style={{ color: 'var(--text-muted)' }} />
+          <div className="lib-folder-group">
+            <Folder size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
             <select
               value={activeFolderId}
               onChange={(e) => {
                 setActiveFolderId(e.target.value);
                 setCurrentPage(1);
               }}
-              className="input-field"
-              style={{
-                padding: '0.2rem 0.35rem',
-                minHeight: 'auto',
-                fontSize: '0.8rem',
-                width: 'auto',
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                fontWeight: 500,
-              }}
+              aria-label="Chọn thư mục"
+              className="lib-folder-select"
             >
               {folders.map((f) => (
-                <option key={f.id} value={f.id} style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>
+                <option key={f.id} value={f.id}>
                   {f.name}
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => setShowFolderManager(true)}
+              className="lib-folder-btn"
+              title="Quản lý thư mục"
+              aria-label="Quản lý thư mục"
+            >
+              <Settings2 size={13} />
+            </button>
           </div>
+        </div>
 
-          {/* Collapsible Add Button */}
+        <div className="lib-header-actions">
+          <button
+            type="button"
+            onClick={() => setShowEnrichModal(true)}
+            className="lib-btn"
+            title="Tự động điền 3 Collocations, ví dụ và nghĩa tiếng Việt"
+          >
+            <Sparkles size={14} />
+            <span>Điền dữ liệu</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowDataModal(true)}
+            className="lib-btn"
+            title="Nhập / Xuất dữ liệu"
+          >
+            <Download size={14} />
+            <span>Dữ liệu</span>
+          </button>
+
+          {words.length > 0 && (
+            <button
+              type="button"
+              className="lib-btn"
+              onClick={() => onSuggest('')}
+            >
+              <Compass size={14} />
+              <span>Gợi ý hôm nay</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setIsAddOpen((prev) => !prev)}
-            className={`btn ${isAddOpen ? 'btn-outline' : 'btn-primary'}`}
-            style={{
-              padding: '0.35rem 0.75rem',
-              fontSize: '0.8rem',
-              borderRadius: '8px',
-              fontWeight: 600,
-              gap: '0.3rem',
-            }}
+            className={`lib-btn ${isAddOpen ? '' : 'lib-btn-primary'}`}
           >
             <Plus
               size={14}
@@ -285,114 +276,7 @@ const WordList = ({
                 transition: 'transform 0.2s ease',
               }}
             />
-            <span>{isAddOpen ? 'Đóng thêm từ' : 'Thêm từ'}</span>
-          </button>
-          {words.length > 0 && (
-            <button className="btn btn-outline" onClick={() => onSuggest('')}
-              style={{ padding: '0.35rem 0.6rem', fontSize: '0.8rem', borderRadius: 8 }}>
-              <Compass size={15} /> Gợi ý hôm nay
-            </button>
-          )}
-        </div>
-
-        {/* Right: Search Box + Action Tools */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-          {/* Quick Search */}
-          <div style={{ position: 'relative', width: 'min(190px, 100%)' }}>
-            <SearchIcon
-              size={13}
-              style={{
-                position: 'absolute',
-                left: '0.65rem',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: 'var(--text-muted)',
-              }}
-            />
-            <input
-              type="text"
-              name="vocab_search_field"
-              autoComplete="off"
-              spellCheck="false"
-              className="input-field"
-              placeholder="Tìm từ, nghĩa..."
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1);
-              }}
-              style={{
-                paddingLeft: '1.9rem',
-                paddingRight: searchTerm ? '1.8rem' : '0.65rem',
-                paddingTop: '0.35rem',
-                paddingBottom: '0.35rem',
-                fontSize: '0.8rem',
-                borderRadius: '8px',
-              }}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  setCurrentPage(1);
-                }}
-                style={{
-                  position: 'absolute',
-                  right: '0.5rem',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  cursor: 'pointer',
-                  padding: 0,
-                  display: 'flex',
-                }}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          {/* Action: Enrich Data */}
-          <button
-            onClick={() => setShowEnrichModal(true)}
-            className="btn btn-outline"
-            style={{
-              padding: '0.35rem 0.65rem',
-              fontSize: '0.78rem',
-              borderRadius: '8px',
-              background: 'var(--pastel-blue-bg)',
-              color: 'var(--pastel-blue-text)',
-              borderColor: 'rgba(59, 130, 246, 0.3)',
-              fontWeight: 600,
-            }}
-            title="Tự động điền 3 Collocations, ví dụ và nghĩa tiếng Việt"
-          >
-            <Sparkles size={13} />
-            <span>Điền dữ liệu</span>
-          </button>
-
-          {/* Action: Data Modal (Export / Import) */}
-          <button
-            onClick={() => setShowDataModal(true)}
-            className="btn btn-outline"
-            style={{ padding: '0.35rem 0.6rem', fontSize: '0.78rem', borderRadius: '8px' }}
-            title="Nhập / Xuất dữ liệu"
-          >
-            <Download size={13} />
-            <span>Dữ liệu</span>
-          </button>
-
-          {/* Action: Folder Manager */}
-          <button
-            onClick={() => setShowFolderManager(true)}
-            className="btn btn-outline"
-            style={{ padding: '0.35rem 0.45rem', borderRadius: '8px' }}
-            title="Quản lý thư mục"
-          >
-            <Settings2 size={14} />
+            <span>{isAddOpen ? 'Đóng' : 'Thêm từ'}</span>
           </button>
         </div>
       </div>
@@ -413,143 +297,134 @@ const WordList = ({
         </div>
       )}
 
-      {/* 3. Filter Bar & Horizontal Topic Scroll */}
-      <div
-        className="vocab-card-minimal"
-        style={{
-          padding: '0.55rem 0.85rem',
-          gap: '0.45rem',
-          background: 'var(--glass-bg)',
-        }}
-      >
-        {/* Row 1: Dropdown filters + Reset button */}
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem', fontSize: '0.8rem' }}>
-          <span style={{ fontWeight: 600, color: 'var(--text-muted)', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
-            <Filter size={12} /> Bộ lọc:
-          </span>
+      {/* 3. Unified Search, Collapsible Filters & Topic Chips */}
+      <div className="lib-controls">
+        <div className="lib-search-row">
+          <div className="lib-search-wrap">
+            <SearchIcon size={15} className="lib-search-icon" />
+            <input
+              type="text"
+              name="vocab_search_field"
+              autoComplete="off"
+              spellCheck="false"
+              className="lib-search-input"
+              placeholder="Tìm từ vựng, nghĩa, collocation..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setCurrentPage(1);
+                }}
+                className="lib-search-clear"
+                aria-label="Xóa từ khóa"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
 
-          {/* Status Dropdown */}
-          <select
-            value={filterStatus}
-            onChange={(e) => {
-              setFilterStatus(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="input-field"
-            style={{
-              padding: '0.25rem 0.55rem',
-              fontSize: '0.78rem',
-              width: 'auto',
-              minHeight: 'auto',
-              borderRadius: '6px',
-              background: filterStatus ? 'var(--pastel-blue-bg)' : 'rgba(0, 0, 0, 0.04)',
-              borderColor: filterStatus ? 'var(--pastel-blue-text)' : 'var(--glass-border)',
-              color: filterStatus ? 'var(--pastel-blue-text)' : 'var(--text-main)',
-              fontWeight: filterStatus ? 600 : 400,
-              cursor: 'pointer',
-            }}
+          <button
+            type="button"
+            onClick={() => setShowFilters((prev) => !prev)}
+            className={`lib-btn ${showFilters || activeDropdownCount > 0 ? 'lib-btn-active' : ''}`}
+            aria-expanded={showFilters}
           >
-            <option value="" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Trạng thái: Tất cả</option>
-            <option value="due" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Đến hạn ôn tập</option>
-            {statusNames.map(label=><option key={label}>{label}</option>)}
-            <option value="hard">Khó nhớ</option>
-          </select>
+            <SlidersHorizontal size={14} />
+            <span>Bộ lọc</span>
+            {activeDropdownCount > 0 && (
+              <span className="lib-filter-badge">{activeDropdownCount}</span>
+            )}
+          </button>
 
-          {/* Word Type Dropdown */}
-          <select
-            value={filterType}
-            onChange={(e) => {
-              setFilterType(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="input-field"
-            style={{
-              padding: '0.25rem 0.55rem',
-              fontSize: '0.78rem',
-              width: 'auto',
-              minHeight: 'auto',
-              borderRadius: '6px',
-              background: filterType ? 'var(--pastel-blue-bg)' : 'rgba(0, 0, 0, 0.04)',
-              borderColor: filterType ? 'var(--pastel-blue-text)' : 'var(--glass-border)',
-              color: filterType ? 'var(--pastel-blue-text)' : 'var(--text-main)',
-              fontWeight: filterType ? 600 : 400,
-              cursor: 'pointer',
-            }}
-          >
-            <option value="" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Từ loại: Tất cả</option>
-            {availableTypes.map((t) => (
-              <option key={t} value={t} style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>{t}</option>
-            ))}
-          </select>
-
-          {/* Missing Data Dropdown */}
-          <select
-            value={filterMissing}
-            onChange={(e) => {
-              setFilterMissing(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="input-field"
-            style={{
-              padding: '0.25rem 0.55rem',
-              fontSize: '0.78rem',
-              width: 'auto',
-              minHeight: 'auto',
-              borderRadius: '6px',
-              background: filterMissing ? 'var(--pastel-yellow-bg)' : 'rgba(0, 0, 0, 0.04)',
-              borderColor: filterMissing ? 'var(--pastel-yellow-text)' : 'var(--glass-border)',
-              color: filterMissing ? 'var(--pastel-yellow-text)' : 'var(--text-main)',
-              fontWeight: filterMissing ? 600 : 400,
-              cursor: 'pointer',
-            }}
-          >
-            <option value="" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Dữ liệu: Đầy đủ/Tất cả</option>
-            <option value="collocations" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Thiếu Collocations</option>
-            <option value="meaning" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Thiếu nghĩa</option>
-            <option value="example" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Thiếu câu ví dụ</option>
-            <option value="phonetic" style={{ background: 'var(--bg-dark)', color: 'var(--text-main)' }}>Thiếu phiên âm</option>
-          </select>
-
-          {/* Active Reset Button */}
           {hasActiveFilters && (
             <button
               type="button"
               onClick={resetFilters}
-              className="btn btn-outline"
-              style={{
-                padding: '0.2rem 0.45rem',
-                fontSize: '0.72rem',
-                borderRadius: '6px',
-                marginLeft: 'auto',
-                color: 'var(--accent-danger)',
-                borderColor: 'rgba(239,68,68,0.3)',
-              }}
+              className="lib-btn lib-btn-danger-ghost"
             >
-              <X size={11} /> Đặt lại
+              <X size={13} />
+              <span>Đặt lại</span>
             </button>
           )}
         </div>
 
-        {/* Row 2: Horizontal Scrollable Topic Tags */}
+        {showFilters && (
+          <div className="lib-filter-drawer animate-fade-in">
+            <div className="lib-filter-field">
+              <label className="lib-filter-label" htmlFor="lib-filter-status">Trạng thái</label>
+              <select
+                id="lib-filter-status"
+                value={filterStatus}
+                onChange={(e) => {
+                  setFilterStatus(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className={`lib-filter-select ${filterStatus ? 'is-active' : ''}`}
+              >
+                <option value="">Tất cả</option>
+                <option value="due">Đến hạn ôn tập</option>
+                {statusNames.map((label) => (
+                  <option key={label} value={label}>{label}</option>
+                ))}
+                <option value="hard">Khó nhớ</option>
+              </select>
+            </div>
+
+            <div className="lib-filter-field">
+              <label className="lib-filter-label" htmlFor="lib-filter-type">Từ loại</label>
+              <select
+                id="lib-filter-type"
+                value={filterType}
+                onChange={(e) => {
+                  setFilterType(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className={`lib-filter-select ${filterType ? 'is-active' : ''}`}
+              >
+                <option value="">Tất cả</option>
+                {availableTypes.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="lib-filter-field">
+              <label className="lib-filter-label" htmlFor="lib-filter-missing">Dữ liệu</label>
+              <select
+                id="lib-filter-missing"
+                value={filterMissing}
+                onChange={(e) => {
+                  setFilterMissing(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className={`lib-filter-select ${filterMissing ? 'is-warning' : ''}`}
+              >
+                <option value="">Đầy đủ / Tất cả</option>
+                <option value="collocations">Thiếu Collocations</option>
+                <option value="meaning">Thiếu nghĩa</option>
+                <option value="example">Thiếu câu ví dụ</option>
+                <option value="phonetic">Thiếu phiên âm</option>
+              </select>
+            </div>
+          </div>
+        )}
+
         {availableTags.length > 0 && (
-          <div
-            className="horizontal-scroll-chips"
-            style={{
-              paddingTop: '0.35rem',
-              borderTop: '1px solid var(--glass-border)',
-            }}
-          >
-            <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.2rem', paddingRight: '0.2rem' }}>
-              <Tag size={11} /> Chủ đề:
-            </span>
+          <div className="lib-topics">
             <button
               type="button"
-              className={`chip ${!filterTag ? 'chip-active' : ''}`}
+              className={`lib-topic-chip ${!filterTag ? 'is-active' : ''}`}
               onClick={() => {
                 setFilterTag('');
                 setCurrentPage(1);
               }}
-              style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem', height: '24px', flexShrink: 0 }}
             >
               Tất cả
             </button>
@@ -557,12 +432,11 @@ const WordList = ({
               <button
                 key={t}
                 type="button"
-                className={`chip ${filterTag === t ? 'chip-active' : ''}`}
+                className={`lib-topic-chip ${filterTag === t ? 'is-active' : ''}`}
                 onClick={() => {
                   setFilterTag(filterTag === t ? '' : t);
                   setCurrentPage(1);
                 }}
-                style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem', height: '24px', flexShrink: 0 }}
               >
                 #{t}
               </button>
@@ -571,21 +445,10 @@ const WordList = ({
         )}
       </div>
 
-      {/* 4. Vocabulary Word List (Main Center Area) */}
-      <div
-        className="no-scrollbar"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.45rem',
-          overflowY: 'auto',
-          flex: 1,
-          minHeight: 0,
-          paddingRight: '2px',
-        }}
-      >
+      {/* 4. Vocabulary Word List */}
+      <div className="lib-list no-scrollbar">
         {paginatedWords.length === 0 ? (
-          <div className="vocab-card-minimal" style={{ textAlign: 'center', padding: '2.5rem 1rem' }}>
+          <div className="lib-empty">
             <p style={{ fontWeight: 600, fontSize: '1rem', marginBottom: '0.35rem' }}>
               {words.length === 0 ? 'Thư viện trống' : 'Không tìm thấy từ vựng phù hợp'}
             </p>
@@ -599,7 +462,7 @@ const WordList = ({
           paginatedWords.map((word) => (
             <div
               key={word.id}
-              className="vocab-card-minimal animate-fade-in"
+              className="lib-card animate-fade-in"
             >
               {editingId === word.id ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -667,161 +530,98 @@ const WordList = ({
                   </div>
                 </div>
               ) : (
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: '0.75rem',
-                  }}
-                >
-                  {/* Left content */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    {/* Header line: Word + IPA + Type + Tags */}
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        gap: '0.45rem',
-                        marginBottom: '0.25rem',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0, color: 'var(--accent-primary)' }}>
-                        {word.word}
-                      </h3>
+                <>
+                  {/* Top row: Word + Phonetic + Type | Ghost Actions */}
+                  <div className="lib-card-top">
+                    <div className="lib-word-head">
+                      <h3 className="lib-word-term">{word.word}</h3>
                       {word.phonetic && (
-                        <span className="text-muted" style={{ fontSize: '0.82rem', fontFamily: 'var(--font-mono)' }}>
-                          {word.phonetic}
-                        </span>
+                        <span className="lib-word-phonetic">{word.phonetic}</span>
                       )}
                       {word.wordType && (
-                        <span className="badge-pastel badge-pastel-gray">
-                          {word.wordType}
-                        </span>
+                        <span className="lib-word-type">{word.wordType}</span>
                       )}
-                      {word.tags &&
-                        word.tags.map((t) => (
-                          <span key={t} className="badge-pastel badge-pastel-blue">
-                            #{t}
-                          </span>
-                        ))}
                     </div>
 
-                    {/* Vietnamese translation (High contrast / clear) */}
-                    {word.viMeaning && (
-                      <p
-                        className="preserve-newlines"
-                        style={{
-                          fontWeight: 600,
-                          fontSize: '0.88rem',
-                          color: 'var(--accent-warning)',
-                          marginBottom: '0.15rem',
-                          lineHeight: '1.4',
-                        }}
+                    <div className="lib-card-actions">
+                      <button
+                        type="button"
+                        onClick={() => onSuggest(word.word)}
+                        className="lib-icon-btn lib-icon-btn-accent"
+                        title="Gợi ý 5 từ liên quan"
+                        aria-label={`Gợi ý 5 từ liên quan đến ${word.word}`}
                       >
-                        {formatLineBreaks(word.viMeaning)}
-                      </p>
-                    )}
+                        <Network size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEdit(word)}
+                        className="lib-icon-btn"
+                        title="Sửa từ"
+                        aria-label={`Sửa từ ${word.word}`}
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(word.id)}
+                        className="lib-icon-btn lib-icon-btn-danger"
+                        title="Xóa từ"
+                        aria-label={`Xóa từ ${word.word}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
 
-                    {/* English definition */}
-                    {word.meaning && (
-                      <p
-                        className="preserve-newlines"
-                        style={{
-                          fontSize: '0.82rem',
-                          color: 'var(--text-main)',
-                          opacity: 0.9,
-                          marginBottom: '0.25rem',
-                          lineHeight: '1.4',
-                        }}
-                      >
-                        {formatLineBreaks(word.meaning)}
-                      </p>
-                    )}
+                  {/* Body: Meanings, Collocations, Example */}
+                  {word.viMeaning && (
+                    <p className="lib-meaning-vi preserve-newlines">
+                      {formatLineBreaks(word.viMeaning)}
+                    </p>
+                  )}
 
-                    {/* Collocations */}
-                    {word.collocations && word.collocations.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          margin: '0.2rem 0',
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 600,
-                            color: 'var(--text-muted)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '3px',
-                          }}
-                        >
-                          <Layers size={11} /> Collocations:
+                  {word.meaning && (
+                    <p className="lib-meaning-en preserve-newlines">
+                      {formatLineBreaks(word.meaning)}
+                    </p>
+                  )}
+
+                  {word.collocations && word.collocations.length > 0 && (
+                    <div className="lib-collocations">
+                      <span className="lib-collocations-label">
+                        <Layers size={11} /> Collocations:
+                      </span>
+                      {word.collocations.map((c, i) => (
+                        <span key={i} className="badge-pastel badge-pastel-green">
+                          {c}
                         </span>
-                        {word.collocations.map((c, i) => (
-                          <span key={i} className="badge-pastel badge-pastel-green">
-                            {c}
+                      ))}
+                    </div>
+                  )}
+
+                  {word.example && (
+                    <p className="lib-example preserve-newlines">
+                      &ldquo;{formatLineBreaks(word.example)}&rdquo;
+                    </p>
+                  )}
+
+                  {/* Footer: Subtle progress toggle + understated topic tags */}
+                  <div className="lib-card-footer">
+                    <div className="lib-card-progress">
+                      <WordProgress app={app} word={word} cards={index.get(word.id)} />
+                    </div>
+                    {word.tags && word.tags.length > 0 && (
+                      <div className="lib-card-tags">
+                        {word.tags.map((t) => (
+                          <span key={t} className="lib-tag-pill">
+                            #{t}
                           </span>
                         ))}
                       </div>
                     )}
-
-                    {/* Example sentence */}
-                    {word.example && (
-                      <p
-                        className="preserve-newlines text-muted"
-                        style={{
-                          fontStyle: 'italic',
-                          fontSize: '0.78rem',
-                          marginTop: '0.2rem',
-                          lineHeight: '1.4',
-                        }}
-                      >
-                        &ldquo;{formatLineBreaks(word.example)}&rdquo;
-                      </p>
-                    )}
-                    <WordProgress app={app} word={word} cards={index.get(word.id)}/>
                   </div>
-
-                  {/* Word actions */}
-                  <div style={{ display: 'flex', gap: '0.3rem', flexShrink: 0, marginTop: '2px' }}>
-                    <button
-                      onClick={() => onSuggest(word.word)}
-                      className="btn btn-outline"
-                      style={{ padding: '0.3rem 0.35rem', borderRadius: '6px', color: 'var(--pastel-blue-text)' }}
-                      title="Gợi ý 5 từ liên quan"
-                      aria-label={`Gợi ý 5 từ liên quan đến ${word.word}`}
-                    >
-                      <Network size={14} />
-                    </button>
-                    <button
-                      onClick={() => startEdit(word)}
-                      className="btn btn-outline"
-                      style={{ padding: '0.3rem 0.35rem', borderRadius: '6px' }}
-                      title="Sửa từ"
-                    >
-                      <Edit2 size={13} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(word.id)}
-                      className="btn btn-outline"
-                      style={{
-                        padding: '0.3rem 0.35rem',
-                        borderRadius: '6px',
-                        color: 'var(--accent-danger)',
-                        borderColor: 'rgba(239,68,68,0.3)',
-                      }}
-                      title="Xóa từ"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
+                </>
               )}
             </div>
           ))
@@ -830,16 +630,7 @@ const WordList = ({
 
       {/* 5. Minimalist Pagination Bar */}
       {totalPages > 1 && (
-        <div
-          className="flex-between"
-          style={{
-            padding: '0.35rem 0.25rem',
-            borderTop: '1px solid var(--glass-border)',
-            gap: '0.75rem',
-            flexWrap: 'wrap',
-            flexShrink: 0,
-          }}
-        >
+        <div className="lib-pagination">
           <span className="text-muted" style={{ fontSize: '0.78rem' }}>
             Hiển thị <strong>{startIndex + 1}-{Math.min(endIndex, totalItems)}</strong> /{' '}
             <strong>{totalItems.toLocaleString()}</strong> từ
